@@ -4,7 +4,7 @@ import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
 import { CT, voicings, pickVoicings } from "./models/chords.js";
 import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
 
-const state = { key: "C", pat: 0, chords: [], triads: false };
+const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [] };
 let lastChipSig = null;
 
 const circle = document.getElementById("circle");
@@ -12,6 +12,8 @@ const pat = document.getElementById("pat");
 const cmp = document.getElementById("cmp");
 const lab = document.getElementById("lab");
 const triBtn = document.getElementById("tri");
+const pickBtn = document.getElementById("pick");
+const clrBtn = document.getElementById("clr");
 
 CIRCLE.forEach((k) => {
   const b = document.createElement("button");
@@ -47,6 +49,16 @@ triBtn.onclick = () => {
   draw();
 };
 
+pickBtn.onclick = () => {
+  state.pick = !state.pick;
+  draw();
+};
+
+clrBtn.onclick = () => {
+  state.picked = [];
+  draw();
+};
+
 function el(t, a, txt) {
   const e = document.createElementNS("http://www.w3.org/2000/svg", t);
   for (const k in a) e.setAttribute(k, a[k]);
@@ -55,9 +67,9 @@ function el(t, a, txt) {
 }
 
 // One fretboard: frets/strings/notes and the highlighted section shapes,
-// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs }
+// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, onPick }
 function renderBoard(svg, cfg) {
-  const { root, names, labels, pc, base, oth, vset, secDefs } = cfg;
+  const { root, names, labels, pc, base, oth, vset, secDefs, picked, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
   const bottom = TOP + GAP * 5;
@@ -96,8 +108,10 @@ function renderBoard(svg, cfg) {
       if (pc.indexOf(iv) < 0) continue;
       const x = f === 0 ? NUT - 30 : (fx(f - 1) + fx(f)) / 2, y = TOP + s2 * GAP, isRoot = iv === 0;
       const inCh = vset ? !!vset[s2 + "|" + f] : false;
-      const g = el("g", { opacity: vset ? (inCh ? 1 : 0.2) : 1, "pointer-events": "all", cursor: "pointer" });
+      const isPicked = picked ? picked.indexOf(iv) >= 0 : false;
+      const g = el("g", { opacity: vset ? (inCh ? 1 : 0.2) : 1, "pointer-events": "all", cursor: onPick ? "pointer" : undefined });
       noteEls[s2 + "|" + f] = g;
+      if (onPick) g.addEventListener("click", () => onPick(iv));
       g.addEventListener("mouseenter", () => { noteIv = iv; noteK = s2 + "|" + f; refreshSectionHighlight(); });
       g.addEventListener("mouseleave", () => { if (noteIv === iv) { noteIv = null; noteK = null; } refreshSectionHighlight(); });
       let st = "same";
@@ -107,7 +121,8 @@ function renderBoard(svg, cfg) {
       stk = st === "removed" ? IVCOL[iv] : st === "added" ? "#4b2a85" : IVSTK[iv];
       const dash = st === "removed" ? "4 3" : "none";
       let sw = 1.5;
-      if (inCh) { stk = "#fff"; sw = 3.5; }
+      if (isPicked) { stk = "#4cc9f0"; sw = 3.5; }
+      else if (inCh) { stk = "#fff"; sw = 3.5; }
       const shp2 = { fill, stroke: stk, "stroke-width": sw, "stroke-dasharray": dash, ...(fo != null ? { "fill-opacity": fo } : {}) };
       if (labels === "both") g.appendChild(el("rect", { x: x - 23, y: y - 14, width: 46, height: 28, rx: 14, ...shp2 }));
       else g.appendChild(el("circle", { cx: x, cy: y, r: 15, ...shp2 }));
@@ -124,6 +139,10 @@ function renderBoard(svg, cfg) {
   }
 
   function applySectionHighlight(i) {
+    const isPick = (k) => {
+      const pr = k.split("|");
+      return picked ? picked.indexOf((OPEN[+pr[0]] + +pr[1] - root + 12) % 12) >= 0 : false;
+    };
     if (noteIv != null) {
       let secIdx = null;
       for (let j = 0; j < secEls.length; j++) if (secEls[j].notes[noteK]) { secIdx = j; break; }
@@ -137,6 +156,7 @@ function renderBoard(svg, cfg) {
           const pr = k.split("|"), s = +pr[0], f = +pr[1], iv = (OPEN[s] + f - root + 12) % 12;
           vis = iv === noteIv ? 1 : 0.3;
         }
+        if (isPick(k)) vis = 1;
         noteEls[k].setAttribute("opacity", vis);
       }
     } else {
@@ -152,6 +172,7 @@ function renderBoard(svg, cfg) {
         } else {
           vis = vset && vset[k] ? 0.3 : 0.1;
         }
+        if (isPick(k)) vis = 1;
         noteEls[k].setAttribute("opacity", vis);
       }
     }
@@ -181,6 +202,10 @@ function draw() {
   });
   triBtn.setAttribute("aria-pressed", state.triads ? "true" : "false");
   triBtn.textContent = "Triads: " + (state.triads ? "on" : "off");
+  pickBtn.setAttribute("aria-pressed", state.pick ? "true" : "false");
+  pickBtn.textContent = "Highlight notes: " + (state.pick ? "on" : "off");
+  clrBtn.type = "button";
+  clrBtn.style.display = state.picked.length ? "" : "none";
 
   const chips = document.getElementById("chips"), chh = document.getElementById("chh");
   let list = [];
@@ -239,12 +264,21 @@ function draw() {
     const chosen = byId[state.chords[0]];
     const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs();
-    renderBoard(document.getElementById("fb"), { root, names, labels, pc, base, oth, vset, secDefs });
+    renderBoard(document.getElementById("fb"), {
+      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked,
+      onPick: (iv) => {
+        const j = state.picked.indexOf(iv);
+        if (j >= 0) state.picked.splice(j, 1); else state.picked.push(iv);
+        draw();
+      },
+    });
   }
 
   const nn = pc.map((i) => names[(root + i) % 12]).join("  ");
   const nxt = CIRCLE[(CIRCLE.indexOf(state.key) + 1) % 12];
-  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + "<br>Next key in the circle: <b>" + nxt + "</b>.";
+  const pickTxt = state.pick ? " Highlight mode: tap notes on the board to add or remove them." : "";
+  const hlTxt = state.picked.length ? "<br>Highlighted: <b>" + state.picked.slice().sort((a, b) => a - b).map((i) => names[(root + i) % 12]).join(", ") + "</b>." : "";
+  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;;
 }
 
 draw();
