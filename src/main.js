@@ -15,6 +15,18 @@ const triBtn = document.getElementById("tri");
 const pickBtn = document.getElementById("pick");
 const clrBtn = document.getElementById("clr");
 const bxBtn = document.getElementById("bx");
+const saveBtn = document.getElementById("save");
+
+let restored = null;
+try { restored = JSON.parse(localStorage.getItem("fretboard.save")); } catch {}
+if (restored) {
+  if (CIRCLE.indexOf(restored.key) >= 0) state.key = restored.key;
+  if (PATS[restored.pat]) state.pat = restored.pat;
+  if (restored.triads) state.triads = true;
+  if (Array.isArray(restored.chords)) state.chords = restored.chords.filter((x) => typeof x === "string");
+  if (Array.isArray(restored.picked)) state.picked = restored.picked.filter((k) => /^[0-5]\|\d+$/.test(k));
+  if (Array.isArray(restored.boxes)) state.boxes = restored.boxes.filter((b) => [b.s1, b.s2, b.f1, b.f2].every((n) => typeof n === "number" && n >= 0));
+}
 
 CIRCLE.forEach((k) => {
   const b = document.createElement("button");
@@ -40,6 +52,8 @@ PATS.forEach((p, i) => {
 
 pat.value = state.pat;
 lab.value = "both";
+if (restored && ["note", "int", "both", "none"].indexOf(restored.lab) >= 0) lab.value = restored.lab;
+cmp.value = restored && PATS[+restored.cmp] ? restored.cmp : "-1";
 
 cmp.onchange = draw;
 pat.onchange = () => { state.pat = +pat.value; draw(); };
@@ -68,6 +82,15 @@ bxBtn.onclick = () => {
   draw();
 };
 
+saveBtn.onclick = () => {
+  localStorage.setItem("fretboard.save", JSON.stringify({
+    key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
+    triads: state.triads, chords: state.chords, picked: state.picked, boxes: state.boxes,
+  }));
+  saveBtn.textContent = "Saved!";
+  setTimeout(() => { saveBtn.textContent = "Save"; }, 1200);
+};
+
 function el(t, a, txt) {
   const e = document.createElementNS("http://www.w3.org/2000/svg", t);
   for (const k in a) e.setAttribute(k, a[k]);
@@ -76,9 +99,9 @@ function el(t, a, txt) {
 }
 
 // One fretboard: frets/strings/notes and the highlighted section shapes,
-// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, onPick }
+// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, free, onPick }
 function renderBoard(svg, cfg) {
-  const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, onPick } = cfg;
+  const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, free, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
   const bottom = TOP + GAP * 5;
@@ -142,6 +165,23 @@ function renderBoard(svg, cfg) {
       const t = labels === "note" ? names[p] : labels === "int" ? INT[iv] : labels === "none" ? null : names[p] + "/" + INT[iv];
       if (t != null) g.appendChild(el("text", { x, y: y + 4, "text-anchor": "middle", "font-size": labels === "both" ? 10 : labels === "int" ? 12 : 14, "font-weight": 600, fill: st === "removed" ? "#f0e8dc" : IVTXT[iv] }, t));
       svg.appendChild(g);
+    }
+  }
+
+  if (free && onPick) {
+    for (let s = 0; s < 6; s++) {
+      for (let f = 0; f <= NF; f++) {
+        const k = s + "|" + f;
+        if (noteEls[k]) continue;
+        const x1 = f === 0 ? NUT - 44 : fx(f - 1) + 2;
+        const x2 = f === 0 ? NUT - 6 : fx(f) - 2;
+        const y = TOP + s * GAP;
+        const r = el("rect", { x: x1, y: y - GAP / 2 + 3, width: x2 - x1, height: GAP - 6, fill: "transparent", "pointer-events": "all", cursor: "pointer" });
+        r.addEventListener("mouseenter", () => r.setAttribute("fill", "rgba(255,255,255,0.12)"));
+        r.addEventListener("mouseleave", () => r.setAttribute("fill", "transparent"));
+        r.addEventListener("click", () => onPick(k));
+        svg.appendChild(r);
+      }
     }
   }
 
@@ -294,7 +334,7 @@ function draw() {
     const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs().concat(state.boxes.map(boxSecDef));
     renderBoard(document.getElementById("fb"), {
-      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft,
+      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft, free: state.bx,
       onPick: (k) => {
         if (state.pick) {
           const j = state.picked.indexOf(k);
