@@ -67,9 +67,9 @@ function el(t, a, txt) {
 }
 
 // One fretboard: frets/strings/notes and the highlighted section shapes,
-// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, onPick }
+// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, onPick }
 function renderBoard(svg, cfg) {
-  const { root, names, labels, pc, base, oth, vset, secDefs, picked, onPick } = cfg;
+  const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
   const bottom = TOP + GAP * 5;
@@ -109,7 +109,11 @@ function renderBoard(svg, cfg) {
       const x = f === 0 ? NUT - 30 : (fx(f - 1) + fx(f)) / 2, y = TOP + s2 * GAP, isRoot = iv === 0;
       const inCh = vset ? !!vset[s2 + "|" + f] : false;
       const isPicked = picked ? picked.indexOf(iv) >= 0 : false;
-      const g = el("g", { opacity: vset ? (inCh ? 1 : 0.2) : 1, "pointer-events": "all", cursor: onPick ? "pointer" : undefined });
+      const g = el("g", {
+        opacity: dim ? (isPicked ? 1 : vset && inCh ? 1 : 0.35) : vset ? (inCh ? 1 : 0.2) : 1,
+        "pointer-events": "all",
+        cursor: onPick ? "pointer" : undefined,
+      });
       noteEls[s2 + "|" + f] = g;
       if (onPick) g.addEventListener("click", () => onPick(iv));
       g.addEventListener("mouseenter", () => { noteIv = iv; noteK = s2 + "|" + f; refreshSectionHighlight(); });
@@ -143,6 +147,11 @@ function renderBoard(svg, cfg) {
       const pr = k.split("|");
       return picked ? picked.indexOf((OPEN[+pr[0]] + +pr[1] - root + 12) % 12) >= 0 : false;
     };
+    const finalize = (k, vis) => {
+      if (isPick(k)) return 1;
+      if (dim && !(vset && vset[k])) return Math.min(vis, 0.35);
+      return vis;
+    };
     if (noteIv != null) {
       let secIdx = null;
       for (let j = 0; j < secEls.length; j++) if (secEls[j].notes[noteK]) { secIdx = j; break; }
@@ -156,8 +165,7 @@ function renderBoard(svg, cfg) {
           const pr = k.split("|"), s = +pr[0], f = +pr[1], iv = (OPEN[s] + f - root + 12) % 12;
           vis = iv === noteIv ? 1 : 0.3;
         }
-        if (isPick(k)) vis = 1;
-        noteEls[k].setAttribute("opacity", vis);
+        noteEls[k].setAttribute("opacity", finalize(k, vis));
       }
     } else {
       for (const k in noteEls) {
@@ -172,8 +180,7 @@ function renderBoard(svg, cfg) {
         } else {
           vis = vset && vset[k] ? 0.3 : 0.1;
         }
-        if (isPick(k)) vis = 1;
-        noteEls[k].setAttribute("opacity", vis);
+        noteEls[k].setAttribute("opacity", finalize(k, vis));
       }
     }
     secEls.forEach((s, j) => {
@@ -265,7 +272,7 @@ function draw() {
     const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs();
     renderBoard(document.getElementById("fb"), {
-      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked,
+      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick,
       onPick: (iv) => {
         const j = state.picked.indexOf(iv);
         if (j >= 0) state.picked.splice(j, 1); else state.picked.push(iv);
