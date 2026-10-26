@@ -64,11 +64,15 @@ svg{display:block;width:100%;height:auto}
     <button id="pick" type="button" aria-pressed="false">Highlight notes: off</button>
   </label>
   <label>&nbsp;
+    <button id="bx" type="button" aria-pressed="false">Custom boxes: off</button>
+  </label>
+  <label>&nbsp;
     <button id="clr" type="button" style="display:none">Clear highlights</button>
   </label>
 </div>
 
 <div id="board1" class="board"><svg id="fb" viewBox="0 0 1400 220" role="img" aria-label="Guitar fretboard"></svg></div>
+<div class="chords" id="brow" style="display:none"><h2>Custom boxes - tap one to remove it</h2><div class="chips" id="bchips"></div></div>
 <div class="chords"><h2 id="chh">Chords</h2><div class="chips" id="chips"></div></div>
 <p class="info" id="info"></p>
 </main>

@@ -4,7 +4,7 @@ import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
 import { CT, voicings, pickVoicings } from "./models/chords.js";
 import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
 
-const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [] };
+const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [], bx: false, boxes: [], draft: null };
 let lastChipSig = null;
 
 const circle = document.getElementById("circle");
@@ -14,6 +14,7 @@ const lab = document.getElementById("lab");
 const triBtn = document.getElementById("tri");
 const pickBtn = document.getElementById("pick");
 const clrBtn = document.getElementById("clr");
+const bxBtn = document.getElementById("bx");
 
 CIRCLE.forEach((k) => {
   const b = document.createElement("button");
@@ -51,11 +52,19 @@ triBtn.onclick = () => {
 
 pickBtn.onclick = () => {
   state.pick = !state.pick;
+  if (state.pick) { state.bx = false; state.draft = null; }
   draw();
 };
 
 clrBtn.onclick = () => {
   state.picked = [];
+  draw();
+};
+
+bxBtn.onclick = () => {
+  state.bx = !state.bx;
+  if (state.bx) state.pick = false;
+  state.draft = null;
   draw();
 };
 
@@ -67,9 +76,9 @@ function el(t, a, txt) {
 }
 
 // One fretboard: frets/strings/notes and the highlighted section shapes,
-// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, onPick }
+// plus hover isolation. cfg = { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, onPick }
 function renderBoard(svg, cfg) {
-  const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, onPick } = cfg;
+  const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
   const bottom = TOP + GAP * 5;
@@ -134,6 +143,12 @@ function renderBoard(svg, cfg) {
       if (t != null) g.appendChild(el("text", { x, y: y + 4, "text-anchor": "middle", "font-size": labels === "both" ? 10 : labels === "int" ? 12 : 14, "font-weight": 600, fill: st === "removed" ? "#f0e8dc" : IVTXT[iv] }, t));
       svg.appendChild(g);
     }
+  }
+
+  if (draft) {
+    const pr = draft.split("|"), ds = +pr[0], df = +pr[1];
+    const dx = df === 0 ? NUT - 30 : (fx(df - 1) + fx(df)) / 2, dy = TOP + ds * GAP;
+    svg.appendChild(el("rect", { x: dx - 22, y: dy - 13, width: 44, height: 26, rx: 6, fill: "none", stroke: "#4cc9f0", "stroke-width": 2, "stroke-dasharray": "5 3", "pointer-events": "none" }));
   }
 
   function refreshSectionHighlight() {
@@ -210,6 +225,8 @@ function draw() {
   pickBtn.textContent = "Highlight notes: " + (state.pick ? "on" : "off");
   clrBtn.type = "button";
   clrBtn.style.display = state.picked.length ? "" : "none";
+  bxBtn.setAttribute("aria-pressed", state.bx ? "true" : "false");
+  bxBtn.textContent = "Custom boxes: " + (state.bx ? "on" : "off");
 
   const chips = document.getElementById("chips"), chh = document.getElementById("chh");
   let list = [];
@@ -255,6 +272,14 @@ function draw() {
     return ptype ? pentShapes(root, ptype, 2) : scaleShapes(root, anchor, intervals, 2);
   }
 
+  function boxSecDef(b, i) {
+    const s1 = Math.min(b.s1, b.s2), s2 = Math.max(b.s1, b.s2);
+    const f1 = Math.min(b.f1, b.f2), f2 = Math.max(b.f1, b.f2);
+    const notes = {};
+    for (let s = s1; s <= s2; s++) for (let f = f1; f <= f2; f++) notes[s + "|" + f] = true;
+    return { label: "B" + (i + 1), notes, minF: f1, maxF: f2, hasOpen: f1 === 0 };
+  }
+
   function chordVset(c) {
     const picked = pickVoicings(voicings(root, c.rv, c.tones, state.triads));
     const vset = {};
@@ -267,27 +292,48 @@ function draw() {
   {
     const chosen = byId[state.chords[0]];
     const vset = chosen ? chordVset(chosen) : null;
-    const secDefs = scaleSecDefs();
+    const secDefs = scaleSecDefs().concat(state.boxes.map(boxSecDef));
     renderBoard(document.getElementById("fb"), {
-      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick,
+      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft,
       onPick: (k) => {
-        const j = state.picked.indexOf(k);
-        if (j >= 0) state.picked.splice(j, 1); else state.picked.push(k);
+        if (state.pick) {
+          const j = state.picked.indexOf(k);
+          if (j >= 0) state.picked.splice(j, 1); else state.picked.push(k);
+        } else if (state.bx) {
+          if (!state.draft) state.draft = k;
+          else if (state.draft === k) state.draft = null;
+          else {
+            state.boxes.push({ s1: +state.draft.split("|")[0], s2: +k.split("|")[0], f1: +state.draft.split("|")[1], f2: +k.split("|")[1] });
+            state.draft = null;
+          }
+        }
         draw();
       },
     });
   }
 
+  const brow = document.getElementById("brow"), bchips = document.getElementById("bchips");
+  brow.style.display = state.boxes.length ? "" : "none";
+  bchips.innerHTML = "";
+  state.boxes.forEach((b, i) => {
+    const btn = document.createElement("button");
+    btn.className = "chip";
+    btn.innerHTML = "B" + (i + 1) + "<small>strings " + (Math.min(b.s1, b.s2) + 1) + "&ndash;" + (Math.max(b.s1, b.s2) + 1) + ", frets " + Math.min(b.f1, b.f2) + "&ndash;" + Math.max(b.f1, b.f2) + "</small>";
+    btn.title = "Tap to remove this box";
+    btn.onclick = () => { state.boxes.splice(i, 1); draw(); };
+    bchips.appendChild(btn);
+  });
+
   const nn = pc.map((i) => names[(root + i) % 12]).join("  ");
   const nxt = CIRCLE[(CIRCLE.indexOf(state.key) + 1) % 12];
-  const pickTxt = state.pick ? " Highlight mode: tap notes on the board to add or remove them." : "";
+  const pickTxt = (state.pick ? " Highlight mode: tap notes on the board to add or remove them." : "") + (state.bx ? " Box mode: tap a note to start a box, tap another to finish (tap the same note to cancel)." : "");
   const uniq = [];
   state.picked.forEach((k) => {
     const name = names[(root + (OPEN[+k.split("|")[0]] + +k.split("|")[1])) % 12];
     if (uniq.indexOf(name) < 0) uniq.push(name);
   });
   const hlTxt = uniq.length ? "<br>Highlighted: <b>" + uniq.join(", ") + "</b>." : "";
-  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;;
+  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;
 }
 
 draw();
