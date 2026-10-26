@@ -4,14 +4,13 @@ import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
 import { CT, voicings, pickVoicings } from "./models/chords.js";
 import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
 
-const state = { key: "C", pat: 0, chords: [], prog: false, triads: false };
+const state = { key: "C", pat: 0, chords: [], triads: false };
 let lastChipSig = null;
 
 const circle = document.getElementById("circle");
 const pat = document.getElementById("pat");
 const cmp = document.getElementById("cmp");
 const lab = document.getElementById("lab");
-const progBtn = document.getElementById("prog");
 const triBtn = document.getElementById("tri");
 
 CIRCLE.forEach((k) => {
@@ -42,12 +41,6 @@ lab.value = "both";
 cmp.onchange = draw;
 pat.onchange = () => { state.pat = +pat.value; draw(); };
 lab.onchange = draw;
-
-progBtn.onclick = () => {
-  state.prog = !state.prog;
-  if (!state.prog) state.chords = state.chords.slice(0, 1);
-  draw();
-};
 
 triBtn.onclick = () => {
   state.triads = !state.triads;
@@ -186,8 +179,6 @@ function draw() {
   Array.prototype.forEach.call(circle.children, (b) => {
     b.setAttribute("aria-pressed", b.dataset.k === state.key ? "true" : "false");
   });
-  progBtn.setAttribute("aria-pressed", state.prog ? "true" : "false");
-  progBtn.textContent = "Progression: " + (state.prog ? "on" : "off");
   triBtn.setAttribute("aria-pressed", state.triads ? "true" : "false");
   triBtn.textContent = "Triads: " + (state.triads ? "on" : "off");
 
@@ -201,9 +192,7 @@ function draw() {
       });
     });
   }
-  state.chords = state.chords.filter((id) => list.some((c) => c.id === id));
-  chh.textContent = pc.length > 8 ? "Chords (not shown for this many notes)"
-    : state.prog ? "Chords made only from these notes - tap chips to build a progression, one board per chord"
+  state.chords = state.chords.filter((id) => list.some((c) => c.id === id));  chh.textContent = pc.length > 8 ? "Chords (not shown for this many notes)"
     : "Chords made only from these notes" + (oth ? " (purple border = uses an added note)" : "") + " - tap one to highlight it inside the scale boxes" + (state.triads ? " (triads: all inversions)" : "");
   const chipSig = state.key + "|" + state.pat + "|" + cmp.value + "|" + pc.join(",");
   const rebuild = chipSig !== lastChipSig;
@@ -217,12 +206,7 @@ function draw() {
       b.className = "chip" + (c.nw ? " new" : "");
       b.innerHTML = c.name + "<small>" + INT[c.rv] + "</small>";
       b.onclick = () => {
-        if (state.prog) {
-          const j = state.chords.indexOf(c.id);
-          if (j >= 0) state.chords.splice(j, 1); else state.chords.push(c.id);
-        } else {
-          state.chords = state.chords[0] === c.id ? [] : [c.id];
-        }
+        state.chords = state.chords[0] === c.id ? [] : [c.id];
         draw();
       };
       chips.appendChild(b);
@@ -234,9 +218,6 @@ function draw() {
   list.forEach((c) => { byId[c.id] = c; });
 
   const board1 = document.getElementById("board1");
-  const boards = document.getElementById("boards");
-  board1.style.display = state.prog ? "none" : "block";
-  boards.style.display = state.prog ? "block" : "none";
 
   // The boxes always come from the scale; a chord, when chosen, is shown as
   // highlighted notes inside those boxes, not as boxes of its own.
@@ -254,36 +235,16 @@ function draw() {
     return vset;
   }
 
-  if (!state.prog) {
+  {
     const chosen = byId[state.chords[0]];
     const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs();
     renderBoard(document.getElementById("fb"), { root, names, labels, pc, base, oth, vset, secDefs });
-  } else {
-    boards.innerHTML = "";
-    if (!state.chords.length) boards.innerHTML = "<p class=\"hint\">Select one or more chords above; each gets its own fretboard, in order.</p>";
-    state.chords.forEach((id) => {
-      const c = byId[id];
-      const wrap = document.createElement("div");
-      wrap.className = "board prog";
-      const cap = document.createElement("div");
-      cap.className = "cap";
-      cap.innerHTML = "<b>" + c.name + "</b><small>" + INT[c.rv] + "</small>";
-      const mini = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      mini.setAttribute("viewBox", "0 0 1400 220");
-      mini.setAttribute("role", "img");
-      wrap.appendChild(cap);
-      wrap.appendChild(mini);
-      boards.appendChild(wrap);
-      const vset = chordVset(c);
-      renderBoard(mini, { root, names, labels, pc, base, oth, vset, secDefs: scaleSecDefs() });
-    });
   }
 
   const nn = pc.map((i) => names[(root + i) % 12]).join("  ");
   const nxt = CIRCLE[(CIRCLE.indexOf(state.key) + 1) % 12];
-  const progtxt = state.prog && state.chords.length ? "<br>Progression: <b>" + state.chords.map((id) => byId[id].name + " (" + INT[byId[id].rv] + ")").join(" &rarr; ") + "</b>" : "";
-  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + progtxt + "<br>Next key in the circle: <b>" + nxt + "</b>.";
+  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + "<br>Next key in the circle: <b>" + nxt + "</b>.";
 }
 
 draw();
