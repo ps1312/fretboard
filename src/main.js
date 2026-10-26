@@ -108,14 +108,14 @@ function renderBoard(svg, cfg) {
       if (pc.indexOf(iv) < 0) continue;
       const x = f === 0 ? NUT - 30 : (fx(f - 1) + fx(f)) / 2, y = TOP + s2 * GAP, isRoot = iv === 0;
       const inCh = vset ? !!vset[s2 + "|" + f] : false;
-      const isPicked = picked ? picked.indexOf(iv) >= 0 : false;
+      const isPicked = picked ? picked.indexOf(s2 + "|" + f) >= 0 : false;
       const g = el("g", {
         opacity: dim ? (isPicked ? 1 : vset && inCh ? 1 : 0.35) : vset ? (inCh ? 1 : 0.2) : 1,
         "pointer-events": "all",
         cursor: onPick ? "pointer" : undefined,
       });
       noteEls[s2 + "|" + f] = g;
-      if (onPick) g.addEventListener("click", () => onPick(iv));
+      if (onPick) g.addEventListener("click", () => onPick(s2 + "|" + f));
       g.addEventListener("mouseenter", () => { noteIv = iv; noteK = s2 + "|" + f; refreshSectionHighlight(); });
       g.addEventListener("mouseleave", () => { if (noteIv === iv) { noteIv = null; noteK = null; } refreshSectionHighlight(); });
       let st = "same";
@@ -143,10 +143,7 @@ function renderBoard(svg, cfg) {
   }
 
   function applySectionHighlight(i) {
-    const isPick = (k) => {
-      const pr = k.split("|");
-      return picked ? picked.indexOf((OPEN[+pr[0]] + +pr[1] - root + 12) % 12) >= 0 : false;
-    };
+    const isPick = (k) => picked ? picked.indexOf(k) >= 0 : false;
     const finalize = (k, vis) => {
       if (isPick(k)) return 1;
       if (dim && !(vset && vset[k])) return Math.min(vis, 0.35);
@@ -273,9 +270,9 @@ function draw() {
     const secDefs = scaleSecDefs();
     renderBoard(document.getElementById("fb"), {
       root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick,
-      onPick: (iv) => {
-        const j = state.picked.indexOf(iv);
-        if (j >= 0) state.picked.splice(j, 1); else state.picked.push(iv);
+      onPick: (k) => {
+        const j = state.picked.indexOf(k);
+        if (j >= 0) state.picked.splice(j, 1); else state.picked.push(k);
         draw();
       },
     });
@@ -284,7 +281,12 @@ function draw() {
   const nn = pc.map((i) => names[(root + i) % 12]).join("  ");
   const nxt = CIRCLE[(CIRCLE.indexOf(state.key) + 1) % 12];
   const pickTxt = state.pick ? " Highlight mode: tap notes on the board to add or remove them." : "";
-  const hlTxt = state.picked.length ? "<br>Highlighted: <b>" + state.picked.slice().sort((a, b) => a - b).map((i) => names[(root + i) % 12]).join(", ") + "</b>." : "";
+  const uniq = [];
+  state.picked.forEach((k) => {
+    const name = names[(root + (OPEN[+k.split("|")[0]] + +k.split("|")[1])) % 12];
+    if (uniq.indexOf(name) < 0) uniq.push(name);
+  });
+  const hlTxt = uniq.length ? "<br>Highlighted: <b>" + uniq.join(", ") + "</b>." : "";
   document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;;
 }
 
