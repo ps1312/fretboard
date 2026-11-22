@@ -17,6 +17,15 @@ const clrBtn = document.getElementById("clr");
 const bxBtn = document.getElementById("bx");
 const saveBtn = document.getElementById("save");
 
+const drillBtn = document.getElementById("drill");
+const drillModal = document.getElementById("drillModal");
+const drillNoteEl = document.getElementById("drillNote");
+const drillSubEl = document.getElementById("drillSub");
+const drillMsEl = document.getElementById("drillMs");
+const drillPlayBtn = document.getElementById("drillPlay");
+
+const drill = { open: false, order: [], pos: 0, ms: 3000, playing: true, timer: null };
+
 let restored = null;
 try { restored = JSON.parse(localStorage.getItem("fretboard.save")); } catch {}
 if (restored) {
@@ -26,7 +35,9 @@ if (restored) {
   if (Array.isArray(restored.chords)) state.chords = restored.chords.filter((x) => typeof x === "string");
   if (Array.isArray(restored.picked)) state.picked = restored.picked.filter((k) => /^[0-5]\|\d+$/.test(k));
   if (Array.isArray(restored.boxes)) state.boxes = restored.boxes.filter((b) => [b.s1, b.s2, b.f1, b.f2].every((n) => typeof n === "number" && n >= 0));
+  if (+restored.drillMs >= 200) drill.ms = +restored.drillMs;
 }
+drillMsEl.value = drill.ms;
 
 CIRCLE.forEach((k) => {
   const b = document.createElement("button");
@@ -86,10 +97,116 @@ saveBtn.onclick = () => {
   localStorage.setItem("fretboard.save", JSON.stringify({
     key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
     triads: state.triads, chords: state.chords, picked: state.picked, boxes: state.boxes,
+    drillMs: drill.ms,
   }));
   saveBtn.textContent = "Saved!";
   setTimeout(() => { saveBtn.textContent = "Save"; }, 1200);
 };
+
+// Note drill: cycle through the selected scale's notes one at a time so the
+// names can be memorized.
+function drillNotes() {
+  const root = PC[state.key];
+  const names = noteNames(state.key);
+  return PATS[state.pat][1].map((iv) => ({ iv, name: names[(root + iv) % 12], color: IVCOL[iv] }));
+}
+
+// Shuffled order of the scale's notes, reshuffled each cycle without
+// repeating the note that ended the previous cycle.
+function newDrillOrder(prevLast) {
+  const len = drillNotes().length;
+  const order = Array.from({ length: len }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  if (len > 1 && order[0] === prevLast) {
+    const j = 1 + Math.floor(Math.random() * (len - 1));
+    [order[0], order[j]] = [order[j], order[0]];
+  }
+  return order;
+}
+
+function advanceDrill() {
+  if (drill.pos + 1 >= drill.order.length) {
+    drill.order = newDrillOrder(drill.order[drill.order.length - 1]);
+    drill.pos = 0;
+  } else {
+    drill.pos++;
+  }
+}
+
+function renderDrill() {
+  const notes = drillNotes();
+  if (!notes.length) return;
+  if (drill.order.length !== notes.length) {
+    drill.order = newDrillOrder(-1);
+    drill.pos = 0;
+  }
+  const n = notes[drill.order[drill.pos]];
+  drillNoteEl.textContent = n.name;
+  drillNoteEl.style.color = n.color;
+  drillSubEl.textContent = INTFULL[n.iv] + " - " + state.key + " " + PATS[state.pat][0].toLowerCase();
+}
+
+function stopDrill() {
+  clearTimeout(drill.timer);
+  drill.timer = null;
+}
+
+function scheduleDrill() {
+  stopDrill();
+  if (!drill.open || !drill.playing) return;
+  drill.timer = setTimeout(() => {
+    advanceDrill();
+    renderDrill();
+    scheduleDrill();
+  }, Math.max(200, Number.isFinite(drill.ms) ? drill.ms : 3000));
+}
+
+function setDrillPlaying(p) {
+  drill.playing = p;
+  drillPlayBtn.textContent = p ? "Pause" : "Play";
+  drillPlayBtn.setAttribute("aria-pressed", p ? "true" : "false");
+  if (p) scheduleDrill(); else stopDrill();
+}
+
+function openDrill() {
+  drill.open = true;
+  drill.order = newDrillOrder(-1);
+  drill.pos = 0;
+  drillModal.hidden = false;
+  renderDrill();
+  setDrillPlaying(drill.playing);
+}
+
+function closeDrill() {
+  drill.open = false;
+  drillModal.hidden = true;
+  stopDrill();
+}
+
+drillBtn.onclick = openDrill;
+drillPlayBtn.onclick = () => setDrillPlaying(!drill.playing);
+document.getElementById("drillPrev").onclick = () => {
+  if (drill.pos > 0) drill.pos--;
+  renderDrill();
+  scheduleDrill();
+};
+document.getElementById("drillNext").onclick = () => {
+  advanceDrill();
+  renderDrill();
+  scheduleDrill();
+};
+document.getElementById("drillClose").onclick = closeDrill;
+drillMsEl.onchange = () => {
+  const v = Math.max(200, Math.round(+drillMsEl.value || 3000));
+  drill.ms = v;
+  drillMsEl.value = v;
+  scheduleDrill();
+};
+drillModal.addEventListener("click", (e) => { if (e.target === drillModal) closeDrill(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drill.open) closeDrill(); });
 
 function el(t, a, txt) {
   const e = document.createElementNS("http://www.w3.org/2000/svg", t);
@@ -374,6 +491,8 @@ function draw() {
   });
   const hlTxt = uniq.length ? "<br>Highlighted: <b>" + uniq.join(", ") + "</b>." : "";
   document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;
+
+  if (drill.open) renderDrill();
 }
 
 draw();

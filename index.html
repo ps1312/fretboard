@@ -38,6 +38,16 @@ svg{display:block;width:100%;height:auto}
 .info{margin-top:12px;font-size:1rem}
 .info b{color:var(--acc)}
 .nav{display:flex;gap:8px}
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}
+.modal[hidden]{display:none}
+.modal-card{width:100%;max-width:420px;padding:20px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.modal-card h2{margin:0;font-size:1rem;font-weight:400;color:var(--mut)}
+.drill-note{min-height:1.1em;margin:12px 0 4px;font-size:4.5rem;font-weight:600;line-height:1.1;color:var(--acc)}
+.drill-sub{min-height:1.4em;font-size:.95rem;color:var(--mut)}
+.drill-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:16px}
+.drill-controls label{flex-direction:row;align-items:center;gap:6px}
+.drill-controls input{width:80px;font:inherit;font-size:.95rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.drill-controls button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
 </style>
 </head>
 <body>
@@ -67,6 +77,9 @@ svg{display:block;width:100%;height:auto}
     <button id="bx" type="button" aria-pressed="false">Custom boxes: off</button>
   </label>
   <label>&nbsp;
+    <button id="drill" type="button">Note drill</button>
+  </label>
+  <label>&nbsp;
     <button id="save" type="button">Save</button>
   </label>
   <label>&nbsp;
@@ -79,6 +92,21 @@ svg{display:block;width:100%;height:auto}
 <div class="chords"><h2 id="chh">Chords</h2><div class="chips" id="chips"></div></div>
 <p class="info" id="info"></p>
 </main>
+
+<div class="modal" id="drillModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="drillTitle">
+    <h2 id="drillTitle">Scale notes</h2>
+    <div class="drill-note" id="drillNote"></div>
+    <div class="drill-sub" id="drillSub"></div>
+    <div class="drill-controls">
+      <button id="drillPrev" type="button">Prev</button>
+      <button id="drillPlay" type="button" aria-pressed="true">Pause</button>
+      <button id="drillNext" type="button">Next</button>
+      <label>Every <input id="drillMs" type="number" min="200" step="100" value="3000" aria-label="Milliseconds between notes"> ms</label>
+      <button id="drillClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
 
 <script type="module" src="/src/main.js"></script>
 </body>
