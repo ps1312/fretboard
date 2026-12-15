@@ -3,8 +3,9 @@ import { CIRCLE, PC, SHARP, FLAT, INT, INTFULL, IVCOL, IVSTK, IVTXT, noteNames }
 import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
 import { CT, voicings, pickVoicings } from "./models/chords.js";
 import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
+import { initPractice } from "./practice.js";
 
-const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [], bx: false, boxes: [], draft: null };
+const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [], bx: false, boxes: [], draft: null, view3d: false };
 let lastChipSig = null;
 
 const circle = document.getElementById("circle");
@@ -25,6 +26,9 @@ const drillMsEl = document.getElementById("drillMs");
 const drillPlayBtn = document.getElementById("drillPlay");
 
 const drill = { open: false, order: [], pos: 0, ms: 3000, playing: true, timer: null };
+
+const view3dBtn = document.getElementById("view3d");
+let viz3d = null;
 
 let restored = null;
 try { restored = JSON.parse(localStorage.getItem("fretboard.save")); } catch {}
@@ -101,6 +105,56 @@ saveBtn.onclick = () => {
   }));
   saveBtn.textContent = "Saved!";
   setTimeout(() => { saveBtn.textContent = "Save"; }, 1200);
+};
+
+view3dBtn.onclick = async () => {
+  state.view3d = !state.view3d;
+  const on = state.view3d;
+  view3dBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  view3dBtn.textContent = "3D view: " + (on ? "on" : "off");
+  document.getElementById("board1").style.display = on ? "none" : "";
+  document.getElementById("board3d").style.display = on ? "" : "none";
+  if (on) {
+    if (!viz3d) {
+      view3dBtn.disabled = true;
+      const mod = await import("./viz3d.js");
+      viz3d = mod.createFretboard3D(document.getElementById("fb3d"));
+      view3dBtn.disabled = false;
+    }
+    viz3d.setActive(state.view3d && !document.getElementById("explore").hidden);
+  } else if (viz3d) {
+    viz3d.setActive(false);
+  }
+  draw();
+};
+
+let tabModule = null;
+let tabOpening = false;
+
+const practiceCtl = initPractice(
+  () => state.key,
+  (open) => {
+    viz3d?.setActive(state.view3d && !open);
+    // Leaving tab mode tears down the lazily-loaded tldraw/React tree. Defer
+    // so we never unmount a React root from inside its own render/event.
+    setTimeout(() => tabModule?.unmountTab(), 0);
+  }
+);
+
+// Notation mode: a full-screen, freehand-drawable music-staff page powered by
+// tldraw. It is code-split so React and tldraw only load when the user opens it.
+document.getElementById("tabMode").onclick = async () => {
+  if (tabOpening) return;
+  tabOpening = true;
+  try {
+    viz3d?.setActive(false);
+    practiceCtl.showTab();
+    if (!tabModule) tabModule = await import("./tab/mount.jsx");
+    if (document.getElementById("tab").hidden) return;
+    tabModule.mountTab(document.getElementById("tabRoot"), () => practiceCtl.setMode(false));
+  } finally {
+    tabOpening = false;
+  }
 };
 
 // Note drill: cycle through the selected scale's notes one at a time so the
@@ -450,7 +504,7 @@ function draw() {
     const chosen = byId[state.chords[0]];
     const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs().concat(state.boxes.map(boxSecDef));
-    renderBoard(document.getElementById("fb"), {
+    const boardCfg = {
       root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft, free: state.bx,
       onPick: (k) => {
         if (state.pick) {
@@ -466,7 +520,9 @@ function draw() {
         }
         draw();
       },
-    });
+    };
+    renderBoard(document.getElementById("fb"), boardCfg);
+    if (state.view3d && viz3d) viz3d.render(boardCfg);
   }
 
   const brow = document.getElementById("brow"), bchips = document.getElementById("bchips");

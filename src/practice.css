@@ -1,0 +1,48 @@
+#practice [hidden]{display:none}
+.modal-card.instructions-card{max-width:660px;max-height:85vh;overflow:auto;text-align:left}
+.modal-card.instructions-card h2{text-align:left;margin:0 0 10px;font-size:1.1rem;font-weight:600;color:var(--fg)}
+#instructions summary{cursor:pointer;font-weight:bold;color:var(--acc)}
+#instructions details{margin:10px 0 0;padding-left:12px;border-left:2px solid var(--line)}
+#instructions details summary{color:var(--fg);font-weight:600;font-size:.95rem}
+#instructions p,#instructions ol,#instructions ul{max-width:80ch;margin:8px 0}
+#instructions ol,#instructions ul{padding-left:1.4em}
+#instructions li+li{margin-top:5px}
+#instructions .tip{padding-left:12px;border-left:3px solid var(--acc);color:var(--mut);font-size:.92rem}
+#instructions .teach{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--bg)}
+#regionControls .check{flex-direction:row;align-items:center;align-self:center;font-size:.95rem}
+#practice button:disabled:not(.positions button){opacity:.55;cursor:default}
+#moves{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+#moves span{background:var(--bg);padding:4px 10px;border-radius:6px;font-variant-numeric:tabular-nums}
+.positions span.preview{box-shadow:inset 0 0 0 2px #ffe7ad;background:#4a2c1d;color:#ffe7ad}
+.positions span.held{box-shadow:0 0 0 2px white}
+.practiceCard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+.round,.actions,.legend,.legend label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.round{justify-content:space-between;padding:14px 0}
+.round h2{margin:0;font-size:1.4rem}
+.legend label{flex-direction:row;gap:3px;font-size:.95rem}
+.legend span:before{content:'';display:inline-block;border-radius:50%;width:12px;height:12px;background:#4d9e57;margin-right:6px}
+.legend span+span:before{background:#e8a33d}
+#advance{background:var(--acc);color:var(--card);font-weight:bold}
+#clock,#score{font-variant-numeric:tabular-nums}
+#neckScroll,#results{overflow-x:auto}
+#practiceNeck{display:grid;grid-template-columns:34px 1fr;max-width:100%;width:var(--width);min-width:var(--minimum);margin:auto}
+.strings{position:sticky;left:0;z-index:3;background:var(--card);text-align:center;line-height:44px;padding-top:26px}
+.frets,.positions{display:grid;grid-template-columns:repeat(var(--cols),1fr);text-align:center}
+.frets{line-height:26px;font-size:.9rem;color:var(--mut)}
+.frets b{color:var(--fg);background:var(--bg);border-radius:6px 6px 0 0}
+.positions{position:relative;background:#4a2c1d;border-radius:5px;overflow:hidden}
+.positions button{position:relative;display:grid;place-items:center;padding:0;height:44px;border:0;border-right:2px solid #b9b2a6;border-radius:0;background:linear-gradient(transparent 48%,#d8d2c6 48% 52%,transparent 52%)}
+.positions button.open{border-right:5px solid #e8dcc4;background-color:#321d13}
+.positions button:enabled:hover,.positions button:focus-visible{background-color:#ffffff29;outline-offset:-3px}
+.positions button:disabled{cursor:default}
+.positions span{position:relative;z-index:2;min-width:31px;line-height:31px;padding:0 3px;border-radius:18px;font-weight:bold;font-size:.79rem}
+.positions .source{box-shadow:0 0 0 3px white}
+.positions .wrong{background:#ad3525;color:white}
+.positions svg{position:absolute;inset:0;height:100%;pointer-events:none;z-index:1}
+#progress{margin-top:18px}
+#progress summary{cursor:pointer}
+#results table{margin:10px 0;border-spacing:4px;text-align:center;font-size:.9rem}
+#results td,#results th{padding:6px;min-width:60px;border-radius:4px;white-space:nowrap}
+#results td{background:var(--card)}
+#results .strong{background:#4d9e573d}
+#results .weak{background:#e8a33d42}

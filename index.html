@@ -27,6 +27,10 @@ button:hover{border-color:var(--acc)}
 .circle button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
 .board{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
 svg{display:block;width:100%;height:auto}
+.board3d{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;height:min(64vh,560px);touch-action:none}
+#fb3d{display:block;width:100%;height:100%;cursor:grab}
+#fb3d.dragging{cursor:grabbing}
+.hint3d{position:absolute;left:10px;bottom:8px;font-size:.72rem;color:var(--mut);pointer-events:none;letter-spacing:.02em}
 .chords{margin-top:14px}
 .chords h2{font-size:.85rem;font-weight:400;color:var(--mut);margin:0 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -48,11 +52,19 @@ svg{display:block;width:100%;height:auto}
 .drill-controls label{flex-direction:row;align-items:center;gap:6px}
 .drill-controls input{width:80px;font:inherit;font-size:.95rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
 .drill-controls button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+#tab{position:fixed;inset:0;z-index:60;background:#141210}
+#tabRoot{position:absolute;inset:0}
 </style>
 </head>
 <body>
 <main>
 <h1>Fretboard</h1>
+<nav class="ctl" aria-label="Mode">
+  <button id="exploreMode" aria-pressed="true">Explore</button>
+  <button id="practiceMode" aria-pressed="false">Practice · 5 → 1</button>
+  <button id="tabMode" aria-pressed="false">Notation · Draw</button>
+</nav>
+<section id="explore">
 <p class="sub">Standard tuning, frets 0 to 23. Pick a key and a pattern, or step around the circle of fourths.</p>
 
 <div class="circle" id="circle" role="group" aria-label="Keys in circle of fourths order"></div>
@@ -80,6 +92,9 @@ svg{display:block;width:100%;height:auto}
     <button id="drill" type="button">Note drill</button>
   </label>
   <label>&nbsp;
+    <button id="view3d" type="button" aria-pressed="false">3D view: off</button>
+  </label>
+  <label>&nbsp;
     <button id="save" type="button">Save</button>
   </label>
   <label>&nbsp;
@@ -88,9 +103,58 @@ svg{display:block;width:100%;height:auto}
 </div>
 
 <div id="board1" class="board"><svg id="fb" viewBox="0 0 1400 220" role="img" aria-label="Guitar fretboard"></svg></div>
+<div id="board3d" class="board3d" style="display:none"><canvas id="fb3d"></canvas><div class="hint3d">Drag to orbit &middot; scroll to zoom &middot; tap notes to highlight</div></div>
 <div class="chords" id="brow" style="display:none"><h2>Custom boxes - tap one to remove it</h2><div class="chips" id="bchips"></div></div>
 <div class="chords"><h2 id="chh">Chords</h2><div class="chips" id="chips"></div></div>
 <p class="info" id="info"></p>
+</section>
+<section id="practice" hidden>
+  <div class="ctl">
+    <label>Exercise<select id="exercise">
+      <option value="map">5 → 1 map</option><option value="root">Find the 1</option>
+      <option value="fifth">Find the 5</option><option value="all">Find every 5 and 1</option>
+      <option value="chords">V7 → I chords</option>
+      <option value="region">Fixed position · V → I triads</option>
+    </select></label>
+    <label>Key<select id="practiceKey"></select></label>
+    <label>Next key<select id="order"><option value="cycle">Circle of fourths</option><option value="fixed">Stay in key</option><option value="random">Random</option></select></label>
+    <label>Practice area<select id="scope"><option value="neck">Full neck</option></select></label>
+    <label>Labels<select id="practiceLabels"><option value="both">Note / Interval</option><option value="note">Notes</option><option value="int">Intervals</option><option value="none">Dots only</option></select></label>
+    <label>Time per round<select id="pace"><option value="0">Manual</option><option value="10">10 seconds</option><option value="5">5 seconds</option><option value="3">3 seconds</option><option value="2">2 seconds</option></select></label>
+    <label>&nbsp;<button id="instructionsOpen" type="button">Instructions</button></label>
+  </div>
+  <div class="ctl" id="regionControls" hidden>
+    <label>Strings<select id="triadStrings">
+      <option value="0">1–2–3 · e B G</option><option value="1">2–3–4 · B G D</option>
+      <option value="2">3–4–5 · G D A</option><option value="3">4–5–6 · D A E</option>
+    </select></label>
+    <label>From fret<select id="lowFret"></select></label>
+    <label>To fret<select id="highFret"></select></label>
+    <label>Time per chord<select id="triadPace"><option value="10">10 seconds</option><option value="5" selected>5 seconds</option><option value="3">3 seconds</option><option value="2">2 seconds</option></select></label>
+    <label class="check"><input type="checkbox" id="voiceLeading" checked> Show voice leading</label>
+    <label class="check"><input type="checkbox" id="hideTonic"> Hide destination</label>
+  </div>
+  <div class="practiceCard">
+    <div class="round">
+      <div aria-live="polite"><h2 id="prompt"></h2><div id="feedback"></div></div>
+      <div class="actions">
+        <button id="extend" hidden></button><button id="previous" hidden>Previous</button>
+        <span id="clock"></span><button id="pause" hidden>Pause</button>
+        <button id="reveal">Reveal</button><button id="advance">Next</button>
+      </div>
+    </div>
+    <div id="neckScroll"><div id="practiceNeck"></div></div>
+    <div id="moves" hidden></div>
+    <div class="round">
+      <div class="legend"><span>5 · Fifth</span><span>1 · Root</span><label><input type="checkbox" id="connections" checked> Show connections</label></div>
+      <div id="score"></div>
+    </div>
+  </div>
+  <details id="progress"><summary>First-try accuracy by key and practice area</summary><div id="results"></div></details>
+</section>
+<section id="tab" hidden>
+  <div id="tabRoot"></div>
+</section>
 </main>
 
 <div class="modal" id="drillModal" hidden>
@@ -105,6 +169,102 @@ svg{display:block;width:100%;height:auto}
       <label>Every <input id="drillMs" type="number" min="200" step="100" value="3000" aria-label="Milliseconds between notes"> ms</label>
       <button id="drillClose" type="button">Close</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="instructionsModal" hidden>
+  <div class="modal-card instructions-card" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+    <h2 id="instructionsTitle">How to practice 5 → 1</h2>
+    <div id="instructions">
+      <p><strong>5 → 1</strong> means moving from the fifth of a key to its root. In C, play G → C. For chords, use G major → C major (V → I) or G7 → C major (V7 → I).</p>
+      <p>One useful clarification: the <strong>fifth of the key</strong> and the <strong>root of the V chord</strong> are the same note. In C, that note is G.</p>
+      <div class="teach">
+        <strong>Practice like a musician</strong>
+        <ul>
+          <li><b>Hear it before you play it.</b> Hum or sing the root first, then find it on the neck. The goal is to hear the pull of 5 into 1, not just to find dots.</li>
+          <li><b>Say it out loud.</b> “G is the fifth of C; it resolves to C.” Naming what you play builds memory faster than silent repetition.</li>
+          <li><b>Slow is fast.</b> Start at 60 BPM with four beats per chord. Accuracy first; speed is a side effect of repetition.</li>
+          <li><b>Change one thing at a time.</b> Same key, different position. Same position, different key. Same string group, different inversion.</li>
+          <li><b>Stop at mistakes.</b> When you miss, slow down and repeat that one move five times. Don’t rush past the error.</li>
+          <li><b>Find the same pitch elsewhere.</b> The G at fret 3 on the low E also lives at fret 10 on the A string. Octaves connect positions.</li>
+          <li><b>Always finish on the root.</b> A resolution should feel settled. End every exercise on 1 and let it ring.</li>
+          <li><b>Glance, don’t stare.</b> Use the app to check, then play from memory with your eyes on the fretboard.</li>
+        </ul>
+      </div>
+      <div data-guide="map">
+        <strong>Trace a resolution</strong>
+        <p>Tap a green fifth. With Show connections on, follow a line to an orange root. Play both notes on your guitar, then try a different route to the same root.</p>
+        <p class="tip">Teacher tip: every fifth has several nearby roots. Prefer the closest one. Small movements train your ear and hand together, and they’re what you’ll actually use when improvising.</p>
+      </div>
+      <div data-guide="root" hidden>
+        <strong>Find the 1</strong>
+        <p>Play the marked fifth, then find a root in the selected area. Play it before tapping its string and fret. Any root counts. In C, start on G and find C.</p>
+        <p class="tip">Teacher tip: sing the root before you hunt for it. If you can hear where it should be, you’re learning the relationship instead of guessing shapes. Say the note name as you play.</p>
+      </div>
+      <div data-guide="fifth" hidden>
+        <strong>Find the 5</strong>
+        <p>Start at the marked root. Play any fifth in the selected area, then tap its string and fret. In C, find G. Play G back to C to hear the resolution.</p>
+        <p class="tip">Teacher tip: the fifth sits seven frets above the root on the same string, or one string down and two frets back. Check both routes, then play the return to the root — the downward resolution is the sound you want in your ear.</p>
+      </div>
+      <div data-guide="all" hidden>
+        <strong>Find every 5 and 1</strong>
+        <p>Work one string at a time. Play and tap every fifth and root, including open strings at fret 0. The counter shows how many positions you’ve found.</p>
+        <p class="tip">Teacher tip: master one string completely before moving to the next. A single string is a clean map — six strings at once is noise. Once you know every 5 and 1 on the low E, the rest follows faster.</p>
+      </div>
+      <div data-guide="chords" hidden>
+        <strong>Resolve a dominant seventh</strong>
+        <p>Play the four marked notes together. Try to form the major tonic on those same strings, then press <b>Play I</b> to compare fingerings. Use <b>Back to V7</b> to repeat. Interval labels refer to the key.</p>
+        <p class="tip">Teacher tip: listen for the two guide tones. In G7 → C, B rises a semitone to C and F falls a semitone to E. Those two half-steps are the engine of the resolution — find them first, then add the other notes.</p>
+      </div>
+      <div data-guide="region" hidden>
+        <strong>Stay in one area and change keys</strong>
+        <ol>
+          <li>Start in C with <b>Circle of fourths</b>, strings <b>1–2–3</b> (high E, B, G) and frets <b>3–8</b>.</li>
+          <li>Turn on <b>Show voice leading</b>. Play the solid dots together, then move to the outlined dots. Keep fingers on white rings in place. The numbers below the board show fret changes.</li>
+          <li>Press <b>Show I</b> to check the destination. Press <b>Next</b> and keep that exact shape: it starts the next pair. Follow G → C → F → B♭ → E♭ through all 12 keys.</li>
+          <li>Press <b>Play</b> for timed changes. Play each shared chord once. When ready, turn on <b>Hide destination</b> and predict the next shape before revealing it.</li>
+        </ol>
+        <p>If a pair won’t fit, use the suggested fret range or skip that key. Try another string group after a full cycle.</p>
+        <p class="tip">Teacher tip: the shared chord is your anchor. Keep every finger that can stay exactly where it is — economy of motion is the whole point of this exercise, and it’s what makes real playing look effortless.</p>
+      </div>
+      <p id="quizGuide" hidden>Use <b>Reveal</b> to see all answers. For first-try credit, finish without a wrong tap, reveal or timeout. Skipped rounds don’t count.</p>
+      <p>Choose <b>Stay in key</b> to repeat, <b>Circle of fourths</b> to cover all 12 keys in order, or <b>Random</b> to test recall.</p>
+      <details>
+        <summary>Common mistakes to avoid</summary>
+        <ul>
+          <li><b>Memorizing shapes without hearing them.</b> If you can’t hear that G wants to go to C, the shape is just a picture.</li>
+          <li><b>Always jumping to high frets.</b> The goal is to resolve where you already are. Staying put is the skill.</li>
+          <li><b>Forgetting the B-string.</b> The guitar’s tuning is uneven there; shapes shift one fret when crossing between the G and B strings.</li>
+          <li><b>Mixing up the two roles.</b> G is the fifth of C and the root of G7 — same note, different job.</li>
+          <li><b>Practicing only one key or one position.</b> Variation is what turns knowledge into recall.</li>
+          <li><b>Rushing the tempo.</b> Speed hides mistakes. Slow down until every move is clean.</li>
+        </ul>
+      </details>
+      <details>
+        <summary>A 20-minute practice session</summary>
+        <ol>
+          <li><b>2 min — warm up.</b> Play 5 → 1 in C on one string, saying the note names.</li>
+          <li><b>5 min — one key.</b> Stay in C and find 5 and 1 in every box.</li>
+          <li><b>5 min — one position.</b> Stay in one area and cycle through all 12 keys.</li>
+          <li><b>5 min — chords.</b> Play V → I triads, then V7 → I. Watch the guide tones.</li>
+          <li><b>3 min — test.</b> Random keys with the destination hidden. No peeking.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Milestones — know you’re improving</summary>
+        <ol>
+          <li>Find any 5 → 1 in C on the low E and A strings.</li>
+          <li>Find 5 and 1 in all 12 keys within one position.</li>
+          <li>Complete the circle of fourths without leaving frets 3–8.</li>
+          <li>Repeat that on all four string groups.</li>
+          <li>Play V → I triads with minimal movement and hear the resolution.</li>
+          <li>Resolve V7 → I and name both guide tones by ear.</li>
+          <li>Improvise a short phrase that lands on 1 in a random key.</li>
+        </ol>
+        <p>Once you can do the first four comfortably, you’ll know the neck well enough to find any 5 → 1 anywhere without thinking about it.</p>
+      </details>
+    </div>
+    <div class="drill-controls"><button id="instructionsClose" type="button">Close</button></div>
   </div>
 </div>
 
