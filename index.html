@@ -41,6 +41,26 @@ svg{display:block;width:100%;height:auto}
 .chip[aria-pressed="true"] small{color:#fff}
 .info{margin-top:12px;font-size:1rem}
 .info b{color:var(--acc)}
+.harmony-card{margin-top:14px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.harmony-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.harmony-head h2{margin:0;font-size:.95rem;font-weight:600;color:var(--fg)}
+.harmony-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.harmony-actions label{flex-direction:row;align-items:center;gap:6px}
+.harmony-body{margin-top:10px;font-size:.93rem;line-height:1.45}
+.h-formula{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.h-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.82rem;font-weight:600;border:1px solid rgba(0,0,0,.15)}
+.h-rule{color:var(--fg);margin:4px 0}
+.h-vibe{color:var(--mut);font-style:italic;margin:2px 0}
+.h-caged{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.h-caged-label{font-size:.8rem;color:var(--mut);margin-right:2px}
+.h-shift{margin-top:6px;padding:7px 10px;border-left:3px solid var(--acc);background:rgba(181,83,42,.08);border-radius:0 6px 6px 0;font-size:.88rem}
+.stats-card{max-width:540px;text-align:left;max-height:85vh;overflow-y:auto}
+.stats-meta{font-size:.82rem;color:var(--mut);margin:4px 0 12px}
+.stats-sec{margin-top:12px}
+.stats-sec h3{font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 6px}
+.stat-row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-bottom:6px;font-size:.88rem}
+.stat-bar-wrap{grid-column:1 / -1;height:5px;background:var(--line);border-radius:999px;overflow:hidden}
+.stat-bar{height:100%;background:var(--acc);border-radius:999px}
 .nav{display:flex;gap:8px}
 .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}
 .modal[hidden]{display:none}
@@ -61,8 +81,10 @@ svg{display:block;width:100%;height:auto}
 <h1>Fretboard</h1>
 <nav class="ctl" aria-label="Mode">
   <button id="exploreMode" aria-pressed="true">Explore</button>
+  <button id="allNotesMode" aria-pressed="false">All notes</button>
   <button id="practiceMode" aria-pressed="false">Practice · 5 → 1</button>
   <button id="tabMode" aria-pressed="false">Notation · Draw</button>
+  <button id="statsBtn" type="button" style="margin-left:auto">Usage</button>
 </nav>
 <section id="explore">
 <p class="sub">Standard tuning, frets 0 to 23. Pick a key and a pattern, or step around the circle of fourths.</p>
@@ -95,6 +117,12 @@ svg{display:block;width:100%;height:auto}
     <button id="view3d" type="button" aria-pressed="false">3D view: off</button>
   </label>
   <label>&nbsp;
+    <button id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
+  </label>
+  <label>&nbsp;
+    <button id="droneBtn" type="button" aria-pressed="false">Drone: off</button>
+  </label>
+  <label>&nbsp;
     <button id="save" type="button">Save</button>
   </label>
   <label>&nbsp;
@@ -106,7 +134,46 @@ svg{display:block;width:100%;height:auto}
 <div id="board3d" class="board3d" style="display:none"><canvas id="fb3d"></canvas><div class="hint3d">Drag to orbit &middot; scroll to zoom &middot; tap notes to highlight</div></div>
 <div class="chords" id="brow" style="display:none"><h2>Custom boxes - tap one to remove it</h2><div class="chips" id="bchips"></div></div>
 <div class="chords"><h2 id="chh">Chords</h2><div class="chips" id="chips"></div></div>
+<div class="harmony-card" id="harmonyCard">
+  <div class="harmony-head">
+    <h2 id="harmonyTitle">Harmony Lab · Chord Morph</h2>
+    <div class="harmony-actions">
+      <label>Compare from
+        <select id="morphFrom">
+          <option value="-1">None</option>
+          <option value="0" selected>Major (1·3M·5)</option>
+          <option value="1">Minor (1·3m·5)</option>
+          <option value="3">7 (1·3M·5·7m)</option>
+          <option value="4">maj7 (1·3M·5·7M)</option>
+          <option value="5">m7 (1·3m·5·7m)</option>
+        </select>
+      </label>
+      <button id="strumBtn" type="button">Strum</button>
+      <button id="arpBtn" type="button">Arpeggiate</button>
+    </div>
+  </div>
+  <div class="chips" id="harmonyChips"></div>
+  <div class="h-caged" id="cagedRow" hidden>
+    <span class="h-caged-label">CAGED region:</span>
+    <div class="chips" id="cagedChips"></div>
+  </div>
+  <div class="harmony-body" id="harmonyBody"></div>
+</div>
 <p class="info" id="info"></p>
+</section>
+<section id="allNotesView" hidden>
+<p class="sub">Every note on the fretboard shown dimmed. Pick a key, then tap notes to highlight them.</p>
+<div class="circle" id="allCircle" role="group" aria-label="Keys in circle of fourths order"></div>
+<div class="ctl">
+  <label>Labels
+    <select id="allLab"><option value="note">Note names</option><option value="int">Intervals (3m, 3M, 5)</option><option value="both" selected>Note / Interval</option><option value="none">Dots only</option></select>
+  </label>
+  <label>&nbsp;
+    <button id="allClr" type="button" style="display:none">Clear highlights</button>
+  </label>
+</div>
+<div id="boardAll" class="board"><svg id="fbAll" viewBox="0 0 1400 220" role="img" aria-label="Guitar fretboard with all notes"></svg></div>
+<p class="info" id="allInfo"></p>
 </section>
 <section id="practice" hidden>
   <div class="ctl">
@@ -265,6 +332,18 @@ svg{display:block;width:100%;height:auto}
       </details>
     </div>
     <div class="drill-controls"><button id="instructionsClose" type="button">Close</button></div>
+  </div>
+</div>
+
+<div class="modal" id="analyticsModal" hidden>
+  <div class="modal-card stats-card" role="dialog" aria-modal="true" aria-labelledby="analyticsTitle">
+    <h2 id="analyticsTitle">Feature Usage (Local)</h2>
+    <div class="stats-meta" id="analyticsMeta"></div>
+    <div id="analyticsBody"></div>
+    <div class="drill-controls">
+      <button id="analyticsReset" type="button">Reset</button>
+      <button id="analyticsClose" type="button">Close</button>
+    </div>
   </div>
 </div>
 

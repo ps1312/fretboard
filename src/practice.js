@@ -2,6 +2,7 @@ import "./practice.css";
 import { CIRCLE, PC, INT, IVCOL, IVTXT, noteNames } from "./models/notes.js";
 import { NF, OPEN } from "./models/fretboard.js";
 import { cadencePairs, fixedTriads, nextKey, practiceArea, recordResult } from "./models/practice.js";
+import { track } from "./analytics.js";
 
 const strings = ["High E", "B", "G", "D", "A", "Low E"];
 const $ = id => document.getElementById(id);
@@ -37,7 +38,9 @@ export function initPractice(getKey, onMode) {
     $("explore").hidden = open;
     $("practice").hidden = !open;
     $("tab").hidden = true;
+    $("allNotesView").hidden = true;
     $("tabMode").setAttribute("aria-pressed", "false");
+    $("allNotesMode").setAttribute("aria-pressed", "false");
     instructionsModal.hidden = true;
     $("practiceMode").setAttribute("aria-pressed", open);
     $("exploreMode").setAttribute("aria-pressed", !open);
@@ -55,14 +58,29 @@ export function initPractice(getKey, onMode) {
     clearInterval(timer);
     $("explore").hidden = true;
     $("practice").hidden = true;
+    $("allNotesView").hidden = true;
     $("tab").hidden = false;
     $("practiceMode").setAttribute("aria-pressed", "false");
     $("exploreMode").setAttribute("aria-pressed", "false");
+    $("allNotesMode").setAttribute("aria-pressed", "false");
     $("tabMode").setAttribute("aria-pressed", "true");
   }
 
-  $("practiceMode").onclick = () => setMode(true);
-  $("exploreMode").onclick = () => setMode(false);
+  // Hide Explore/Practice/Tab so an external mode (All notes) can take over.
+  function hide() {
+    clearInterval(timer);
+    instructionsModal.hidden = true;
+    $("explore").hidden = true;
+    $("practice").hidden = true;
+    $("tab").hidden = true;
+    $("practiceMode").setAttribute("aria-pressed", "false");
+    $("exploreMode").setAttribute("aria-pressed", "false");
+    $("tabMode").setAttribute("aria-pressed", "false");
+    onMode(true);
+  }
+
+  $("practiceMode").onclick = () => { track("Mode: Practice 5 -> 1"); setMode(true); };
+  $("exploreMode").onclick = () => { track("Mode: Explore"); setMode(false); };
 
   function start(previous, playing = false) {
     clearInterval(timer);
@@ -409,5 +427,5 @@ export function initPractice(getKey, onMode) {
   $("advance").onclick = advance;
   $("reveal").onclick = reveal;
 
-  return { setMode, showTab };
+  return { setMode, showTab, hide };
 }

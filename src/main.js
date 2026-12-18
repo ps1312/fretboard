@@ -1,12 +1,20 @@
 // View / controller: renders the fretboard and wires up the controls.
 import { CIRCLE, PC, SHARP, FLAT, INT, INTFULL, IVCOL, IVSTK, IVTXT, noteNames } from "./models/notes.js";
 import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
-import { CT, voicings, pickVoicings } from "./models/chords.js";
+import { CT, CHORD_INFO, voicings, pickVoicings, describeChordMorph, morphVoicingPair, cagedRegions, voicingForRegion } from "./models/chords.js";
 import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
+import { playFret, strumVoicing, startDrone, stopDrone } from "./audio.js";
+import { track, getStats, resetStats } from "./analytics.js";
 import { initPractice } from "./practice.js";
 
-const state = { key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [], bx: false, boxes: [], draft: null, view3d: false };
+const STR_NAMES = ["e", "B", "G", "D", "A", "E"];
+const state = {
+  key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [],
+  bx: false, boxes: [], draft: null, view3d: false, allKey: "C", allPicked: [],
+  sound: true, drone: false, harmonyTi: null, morphFrom: 0, cagedIdx: null,
+};
 let lastChipSig = null;
+let lastHarmonyKey = null;
 
 const circle = document.getElementById("circle");
 const pat = document.getElementById("pat");
@@ -17,6 +25,12 @@ const pickBtn = document.getElementById("pick");
 const clrBtn = document.getElementById("clr");
 const bxBtn = document.getElementById("bx");
 const saveBtn = document.getElementById("save");
+const soundBtn = document.getElementById("soundBtn");
+const droneBtn = document.getElementById("droneBtn");
+const morphFromEl = document.getElementById("morphFrom");
+const strumBtn = document.getElementById("strumBtn");
+const arpBtn = document.getElementById("arpBtn");
+let activeVoicingFrets = null;
 
 const drillBtn = document.getElementById("drill");
 const drillModal = document.getElementById("drillModal");
@@ -43,12 +57,55 @@ if (restored) {
 }
 drillMsEl.value = drill.ms;
 
+function droneMidiForKey(k) {
+  return 36 + ((PC[k] - PC.C + 12) % 12);
+}
+
+function syncDrone() {
+  droneBtn.setAttribute("aria-pressed", state.drone ? "true" : "false");
+  droneBtn.textContent = "Drone: " + (state.drone ? "on" : "off");
+  if (state.drone) startDrone(droneMidiForKey(state.key));
+  else stopDrone();
+}
+
+soundBtn.onclick = () => {
+  state.sound = !state.sound;
+  soundBtn.setAttribute("aria-pressed", state.sound ? "true" : "false");
+  soundBtn.textContent = "Sound: " + (state.sound ? "on" : "off");
+};
+
+droneBtn.onclick = () => {
+  state.drone = !state.drone;
+  track("Drone", { key: state.key });
+  syncDrone();
+};
+
+morphFromEl.onchange = () => {
+  state.morphFrom = +morphFromEl.value;
+  track("Harmony: Compare from", { key: state.key });
+  draw();
+};
+
+strumBtn.onclick = () => {
+  if (activeVoicingFrets && state.sound) {
+    track("Harmony: Strum", { key: state.key });
+    strumVoicing(activeVoicingFrets, false);
+  }
+};
+
+arpBtn.onclick = () => {
+  if (activeVoicingFrets && state.sound) {
+    track("Harmony: Arpeggiate", { key: state.key });
+    strumVoicing(activeVoicingFrets, true);
+  }
+};
+
 CIRCLE.forEach((k) => {
   const b = document.createElement("button");
   b.textContent = k;
   b.setAttribute("aria-pressed", "false");
   b.dataset.k = k;
-  b.onclick = () => { state.key = k; draw(); };
+  b.onclick = () => { state.key = k; track("Key change", { key: k }); if (state.drone) syncDrone(); draw(); };
   circle.appendChild(b);
 });
 
@@ -70,18 +127,20 @@ lab.value = "both";
 if (restored && ["note", "int", "both", "none"].indexOf(restored.lab) >= 0) lab.value = restored.lab;
 cmp.value = restored && PATS[+restored.cmp] ? restored.cmp : "-1";
 
-cmp.onchange = draw;
-pat.onchange = () => { state.pat = +pat.value; draw(); };
-lab.onchange = draw;
+cmp.onchange = () => { track("Compare pattern", { item: +cmp.value >= 0 ? PATS[+cmp.value][0] : "None" }); draw(); };
+pat.onchange = () => { state.pat = +pat.value; track("Scale / pattern", { key: state.key, item: PATS[state.pat][0] }); draw(); };
+lab.onchange = () => { track("Labels", { item: lab.value }); draw(); };
 
 triBtn.onclick = () => {
   state.triads = !state.triads;
+  track("Triads toggle");
   draw();
 };
 
 pickBtn.onclick = () => {
   state.pick = !state.pick;
   if (state.pick) { state.bx = false; state.draft = null; }
+  track("Highlight notes");
   draw();
 };
 
@@ -94,6 +153,7 @@ bxBtn.onclick = () => {
   state.bx = !state.bx;
   if (state.bx) state.pick = false;
   state.draft = null;
+  track("Custom boxes");
   draw();
 };
 
@@ -109,6 +169,7 @@ saveBtn.onclick = () => {
 
 view3dBtn.onclick = async () => {
   state.view3d = !state.view3d;
+  track("3D view");
   const on = state.view3d;
   view3dBtn.setAttribute("aria-pressed", on ? "true" : "false");
   view3dBtn.textContent = "3D view: " + (on ? "on" : "off");
@@ -134,6 +195,7 @@ let tabOpening = false;
 const practiceCtl = initPractice(
   () => state.key,
   (open) => {
+    if (open && state.drone) { state.drone = false; syncDrone(); }
     viz3d?.setActive(state.view3d && !open);
     // Leaving tab mode tears down the lazily-loaded tldraw/React tree. Defer
     // so we never unmount a React root from inside its own render/event.
@@ -146,6 +208,7 @@ const practiceCtl = initPractice(
 document.getElementById("tabMode").onclick = async () => {
   if (tabOpening) return;
   tabOpening = true;
+  track("Mode: Notation · Draw");
   try {
     viz3d?.setActive(false);
     practiceCtl.showTab();
@@ -226,6 +289,7 @@ function setDrillPlaying(p) {
 }
 
 function openDrill() {
+  track("Note drill", { key: state.key });
   drill.open = true;
   drill.order = newDrillOrder(-1);
   drill.pos = 0;
@@ -464,7 +528,10 @@ function draw() {
       b.innerHTML = c.name + "<small>" + INT[c.rv] + "</small>";
       b.onclick = () => {
         state.chords = state.chords[0] === c.id ? [] : [c.id];
+        state.harmonyTi = null;
+        if (state.chords.length) track("Scale chord", { key: state.key, item: c.name });
         draw();
+        if (state.chords.length && state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
       };
       chips.appendChild(b);
     } else b = chips.children[i];
@@ -497,19 +564,172 @@ function draw() {
     picked.forEach((v) => {
       v.fr.forEach((f, si) => { if (f >= 0) vset[si + "|" + f] = true; });
     });
-    return vset;
+    return { vset, firstFrets: picked[0]?.fr || null };
   }
 
+  // Harmony Lab: chord chips on the current key + morph comparison.
+  const harmonyChips = document.getElementById("harmonyChips");
+  const harmonyBody = document.getElementById("harmonyBody");
+  const harmonyTitle = document.getElementById("harmonyTitle");
+  harmonyTitle.textContent = "Harmony Lab · " + state.key + " Chords";
+  if (lastHarmonyKey !== state.key) {
+    lastHarmonyKey = state.key;
+    harmonyChips.innerHTML = "";
+    CT.forEach(([suffix, ivs], ti) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.innerHTML = state.key + suffix + "<small>" + ivs.map((x) => INT[x]).join("·") + "</small>";
+      b.onclick = () => {
+        state.harmonyTi = state.harmonyTi === ti ? null : ti;
+        state.chords = [];
+        if (state.harmonyTi !== null) track("Harmony chord", { key: state.key, item: state.key + suffix });
+        draw();
+        if (state.harmonyTi !== null && state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
+      };
+      harmonyChips.appendChild(b);
+    });
+  }
+  Array.prototype.forEach.call(harmonyChips.children, (b, ti) => {
+    b.setAttribute("aria-pressed", state.harmonyTi === ti ? "true" : "false");
+  });
+
+  const chosenScale = byId[state.chords[0]];
+  const harmonyActive = state.harmonyTi !== null;
+  const cagedRow = document.getElementById("cagedRow");
+  const cagedChips = document.getElementById("cagedChips");
+  let vset = null;
+  let boardPc = pc;
+  let morphResult = null;
+  activeVoicingFrets = null;
+
+  const activeChordPc = harmonyActive ? root : chosenScale ? (root + chosenScale.rv) % 12 : null;
+  const regions = activeChordPc !== null ? cagedRegions(activeChordPc) : [];
+  if (state.cagedIdx !== null && state.cagedIdx >= regions.length) state.cagedIdx = null;
+
+  if (activeChordPc !== null) {
+    cagedRow.hidden = false;
+    cagedChips.innerHTML = "";
+    const autoBtn = document.createElement("button");
+    autoBtn.className = "chip";
+    autoBtn.innerHTML = "Auto<small>low</small>";
+    autoBtn.setAttribute("aria-pressed", state.cagedIdx === null ? "true" : "false");
+    autoBtn.onclick = () => {
+      state.cagedIdx = null;
+      draw();
+      if (state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
+    };
+    cagedChips.appendChild(autoBtn);
+
+    regions.forEach((reg, idx) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.innerHTML = reg.shape + " shape<small>frets " + reg.lo + "&ndash;" + reg.hi + "</small>";
+      b.setAttribute("aria-pressed", state.cagedIdx === idx ? "true" : "false");
+      b.onclick = () => {
+        state.cagedIdx = state.cagedIdx === idx ? null : idx;
+        if (state.cagedIdx !== null) track("CAGED region", { key: state.key, item: reg.shape + " shape" });
+        draw();
+        if (state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
+      };
+      cagedChips.appendChild(b);
+    });
+  } else {
+    cagedRow.hidden = true;
+    cagedChips.innerHTML = "";
+  }
+
+  const selRegion = state.cagedIdx !== null ? regions[state.cagedIdx] : null;
+
+  if (harmonyActive) {
+    const [suffix, ivs] = CT[state.harmonyTi];
+    const chordTones = ivs.slice();
+    boardPc = pc.concat(chordTones.filter((x) => pc.indexOf(x) < 0));
+    const fromTi = state.morphFrom >= 0 && state.morphFrom !== state.harmonyTi ? state.morphFrom : state.harmonyTi;
+    const rLo = selRegion ? selRegion.lo : 0;
+    const rHi = selRegion ? selRegion.hi : 12;
+    morphResult = morphVoicingPair(root, 0, CT[fromTi][1], ivs, rLo, rHi);
+    const regionVoicing = selRegion ? voicingForRegion(root, 0, chordTones, selRegion.lo, selRegion.hi) : null;
+    const chosenVoicing = regionVoicing || morphResult?.to || null;
+    if (chosenVoicing) {
+      vset = {};
+      chosenVoicing.fr.forEach((f, s) => { if (f >= 0) vset[s + "|" + f] = true; });
+      activeVoicingFrets = chosenVoicing.fr;
+    }
+    const info = CHORD_INFO[suffix] || { label: suffix, rule: "", vibe: "" };
+    const pills = ivs.map((iv) => {
+      const note = names[(root + iv) % 12];
+      return `<span class="h-pill" style="background:${IVCOL[iv]};color:${IVTXT[iv]}">${note} (${INT[iv]})</span>`;
+    }).join("");
+    let shiftHtml = "";
+    if (state.morphFrom >= 0 && state.morphFrom !== state.harmonyTi) {
+      const [fromSuf, fromIvs] = CT[state.morphFrom];
+      const diff = describeChordMorph(fromIvs, ivs);
+      const parts = [];
+      diff.shifts.forEach((sh) => {
+        const dir = sh.delta > 0 ? `+${sh.delta}` : `${sh.delta}`;
+        parts.push(`<b>${INT[sh.from]} → ${INT[sh.to]}</b> (${dir} fret${Math.abs(sh.delta) > 1 ? "s" : ""})`);
+      });
+      diff.added.forEach((iv) => parts.push(`<b>+${INT[iv]}</b> (${names[(root + iv) % 12]})`));
+      diff.removed.forEach((iv) => parts.push(`<b>−${INT[iv]}</b>`));
+      const moveList = morphResult?.moves?.length
+        ? "<br>On the neck: " + morphResult.moves.map((m) =>
+            `<b>${STR_NAMES[m.s]} string</b> fret ${m.from} → ${m.to} (${m.delta > 0 ? "+" : ""}${m.delta})`
+          ).join(", ") + "."
+        : "";
+      shiftHtml = `<div class="h-shift"><b>${state.key}${fromSuf} → ${state.key}${suffix}</b>: ${parts.join(" · ") || "same tones"}${moveList}</div>`;
+    }
+    const regionTag = selRegion ? ` · <b>${selRegion.shape} shape</b> (frets ${selRegion.lo}–${selRegion.hi})` : "";
+    harmonyBody.innerHTML =
+      `<div class="h-formula"><b>${state.key}${suffix}</b> (${info.label}${regionTag}): ${pills}</div>` +
+      `<div class="h-rule">${info.rule}</div>` +
+      `<div class="h-vibe">${info.vibe}</div>` +
+      shiftHtml;
+  } else if (chosenScale) {
+    if (selRegion) {
+      const rv = voicingForRegion(root, chosenScale.rv, chosenScale.tones, selRegion.lo, selRegion.hi);
+      if (rv) {
+        vset = {};
+        rv.fr.forEach((f, s) => { if (f >= 0) vset[s + "|" + f] = true; });
+        activeVoicingFrets = rv.fr;
+      }
+    }
+    if (!vset) {
+      const res = chordVset(chosenScale);
+      vset = res.vset;
+      activeVoicingFrets = res.firstFrets;
+    }
+    const ti = +chosenScale.id.split("|")[1];
+    const [suffix, ivs] = CT[ti];
+    const info = CHORD_INFO[suffix] || { label: suffix, rule: "", vibe: "" };
+    const pills = ivs.map((iv) => {
+      const note = names[(root + chosenScale.rv + iv) % 12];
+      return `<span class="h-pill" style="background:${IVCOL[iv]};color:${IVTXT[iv]}">${note} (${INT[iv]})</span>`;
+    }).join("");
+    const regionTag = selRegion ? ` · <b>${selRegion.shape} shape</b> (frets ${selRegion.lo}–${selRegion.hi})` : "";
+    harmonyBody.innerHTML =
+      `<div class="h-formula"><b>${chosenScale.name}</b> (${info.label}${regionTag}): ${pills}</div>` +
+      `<div class="h-rule">${info.rule}</div>` +
+      `<div class="h-vibe">${info.vibe}</div>`;
+  } else {
+    harmonyBody.innerHTML = `<span style="color:var(--mut)">Tap a chord above (try <b>${state.key} → ${state.key}m → ${state.key}7 → ${state.key}maj7</b>) to see its formula, hear it, and see which finger shifts.</span>`;
+  }
+  strumBtn.disabled = !activeVoicingFrets;
+  arpBtn.disabled = !activeVoicingFrets;
+
   {
-    const chosen = byId[state.chords[0]];
-    const vset = chosen ? chordVset(chosen) : null;
     const secDefs = scaleSecDefs().concat(state.boxes.map(boxSecDef));
     const boardCfg = {
-      root, names, labels, pc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft, free: state.bx,
+      root, names, labels, pc: boardPc, base, oth, vset, secDefs, picked: state.picked, dim: state.pick, draft: state.draft, free: state.bx,
       onPick: (k) => {
+        track("Fretboard note tap", { key: state.key });
+        if (state.sound) {
+          const [s, f] = k.split("|").map(Number);
+          playFret(s, f);
+        }
         if (state.pick) {
           const j = state.picked.indexOf(k);
           if (j >= 0) state.picked.splice(j, 1); else state.picked.push(k);
+          draw();
         } else if (state.bx) {
           if (!state.draft) state.draft = k;
           else if (state.draft === k) state.draft = null;
@@ -517,8 +737,8 @@ function draw() {
             state.boxes.push({ s1: +state.draft.split("|")[0], s2: +k.split("|")[0], f1: +state.draft.split("|")[1], f2: +k.split("|")[1] });
             state.draft = null;
           }
+          draw();
         }
-        draw();
       },
     };
     renderBoard(document.getElementById("fb"), boardCfg);
@@ -551,4 +771,90 @@ function draw() {
   if (drill.open) renderDrill();
 }
 
+const allCircle = document.getElementById("allCircle");
+const allLab = document.getElementById("allLab");
+const allClr = document.getElementById("allClr");
+CIRCLE.forEach((k) => {
+  const b = document.createElement("button");
+  b.textContent = k;
+  b.setAttribute("aria-pressed", "false");
+  b.dataset.k = k;
+  b.onclick = () => { state.allKey = k; drawAllNotes(); };
+  allCircle.appendChild(b);
+});
+allLab.onchange = drawAllNotes;
+allClr.onclick = () => { state.allPicked = []; drawAllNotes(); };
+
+function drawAllNotes() {
+  const root = PC[state.allKey];
+  const names = noteNames(state.allKey);
+  const labels = allLab.value;
+  const pc = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  Array.prototype.forEach.call(allCircle.children, (b) => {
+    b.setAttribute("aria-pressed", b.dataset.k === state.allKey ? "true" : "false");
+  });
+  renderBoard(document.getElementById("fbAll"), {
+    root, names, labels, pc, base: pc, oth: null, vset: null, secDefs: [],
+    picked: state.allPicked, dim: true, draft: null, free: false,
+    onPick: (k) => {
+      if (state.sound) {
+        const [s, f] = k.split("|").map(Number);
+        playFret(s, f);
+      }
+      const j = state.allPicked.indexOf(k);
+      if (j >= 0) state.allPicked.splice(j, 1); else state.allPicked.push(k);
+      drawAllNotes();
+    },
+  });
+  allClr.style.display = state.allPicked.length ? "" : "none";
+  const uniq = [];
+  state.allPicked.forEach((k) => {
+    const name = names[(root + (OPEN[+k.split("|")[0]] + +k.split("|")[1])) % 12];
+    if (uniq.indexOf(name) < 0) uniq.push(name);
+  });
+  document.getElementById("allInfo").innerHTML = "<b>" + state.allKey + "</b> &mdash; all notes shown dimmed. Tap any note to highlight it." + (uniq.length ? "<br>Highlighted: <b>" + uniq.join(", ") + "</b>." : "");
+}
+
+document.getElementById("allNotesMode").onclick = () => {
+  track("Mode: All notes");
+  practiceCtl.hide();
+  document.getElementById("allNotesView").hidden = false;
+  document.getElementById("allNotesMode").setAttribute("aria-pressed", "true");
+  drawAllNotes();
+};
+
+const statsBtn = document.getElementById("statsBtn");
+const analyticsModal = document.getElementById("analyticsModal");
+const analyticsMeta = document.getElementById("analyticsMeta");
+const analyticsBody = document.getElementById("analyticsBody");
+
+function renderAnalyticsSection(title, rows, limit = 10) {
+  if (!rows.length) return "";
+  const top = rows.slice(0, limit);
+  const max = top[0][1] || 1;
+  return `<div class="stats-sec"><h3>${title}</h3>` + top.map(([name, count]) =>
+    `<div class="stat-row"><span>${name}</span><b>${count}</b>` +
+    `<div class="stat-bar-wrap"><div class="stat-bar" style="width:${Math.round((count / max) * 100)}%"></div></div></div>`
+  ).join("") + `</div>`;
+}
+
+function openAnalytics() {
+  const s = getStats();
+  const since = new Date(s.since).toLocaleDateString();
+  analyticsMeta.textContent = `${s.total} total interactions recorded locally since ${since}.`;
+  analyticsBody.innerHTML = s.total
+    ? renderAnalyticsSection("Top Features", s.features, 12) +
+      renderAnalyticsSection("Most-Used Keys", s.keys, 12) +
+      renderAnalyticsSection("Top Chords, Scales & Shapes", s.items, 12)
+    : `<p style="color:var(--mut)">No usage recorded yet. Click around the fretboard, Harmony Lab, or Practice to start tracking.</p>`;
+  analyticsModal.hidden = false;
+}
+
+statsBtn.onclick = openAnalytics;
+document.getElementById("analyticsClose").onclick = () => { analyticsModal.hidden = true; };
+document.getElementById("analyticsReset").onclick = () => { resetStats(); openAnalytics(); };
+analyticsModal.addEventListener("click", (e) => { if (e.target === analyticsModal) analyticsModal.hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !analyticsModal.hidden) analyticsModal.hidden = true; });
+
+drawAllNotes();
 draw();
