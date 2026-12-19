@@ -661,30 +661,21 @@ function draw() {
 
   const activeChordPc = harmonyActive ? root : chosenScale ? (root + chosenScale.rv) % 12 : null;
   const regions = activeChordPc !== null ? cagedRegions(activeChordPc) : [];
-  if (state.cagedIdx !== null && state.cagedIdx >= regions.length) state.cagedIdx = null;
+  if (activeChordPc !== null && (state.cagedIdx === null || state.cagedIdx >= regions.length)) {
+    state.cagedIdx = 0;
+  }
 
   if (activeChordPc !== null) {
     cagedRow.hidden = false;
     cagedChips.innerHTML = "";
-    const autoBtn = document.createElement("button");
-    autoBtn.className = "chip";
-    autoBtn.innerHTML = "Auto<small>low</small>";
-    autoBtn.setAttribute("aria-pressed", state.cagedIdx === null ? "true" : "false");
-    autoBtn.onclick = () => {
-      state.cagedIdx = null;
-      draw();
-      if (state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
-    };
-    cagedChips.appendChild(autoBtn);
-
     regions.forEach((reg, idx) => {
       const b = document.createElement("button");
       b.className = "chip";
       b.innerHTML = reg.shape + " shape<small>frets " + reg.lo + "&ndash;" + reg.hi + "</small>";
       b.setAttribute("aria-pressed", state.cagedIdx === idx ? "true" : "false");
       b.onclick = () => {
-        state.cagedIdx = state.cagedIdx === idx ? null : idx;
-        if (state.cagedIdx !== null) track("CAGED region", { key: state.key, item: reg.shape + " shape" });
+        state.cagedIdx = idx;
+        track("CAGED region", { key: state.key, item: reg.shape + " shape" });
         draw();
         if (state.sound && activeVoicingFrets) strumVoicing(activeVoicingFrets, false);
       };
@@ -695,7 +686,7 @@ function draw() {
     cagedChips.innerHTML = "";
   }
 
-  const selRegion = state.cagedIdx !== null ? regions[state.cagedIdx] : null;
+  const selRegion = activeChordPc !== null && state.cagedIdx !== null ? regions[state.cagedIdx] : null;
 
   if (harmonyActive) {
     const [suffix, ivs] = CT[state.harmonyTi];
