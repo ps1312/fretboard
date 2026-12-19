@@ -384,6 +384,36 @@ function renderBoard(svg, cfg) {
   const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, free, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
+  let rafId = 0, leaveTimer = null;
+  const setAttr = (node, name, val) => {
+    const s = String(val);
+    if (node.getAttribute(name) !== s) node.setAttribute(name, s);
+  };
+  const scheduleHighlight = () => {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      refreshSectionHighlight();
+    });
+  };
+  const cancelLeave = () => {
+    if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
+  };
+  const scheduleLeave = (fn) => {
+    cancelLeave();
+    leaveTimer = setTimeout(() => {
+      leaveTimer = null;
+      fn();
+      scheduleHighlight();
+    }, 60);
+  };
+  svg.onmouseleave = () => {
+    cancelLeave();
+    secHover = -1;
+    noteIv = null;
+    noteK = null;
+    scheduleHighlight();
+  };
   const bottom = TOP + GAP * 5;
 
   svg.appendChild(el("rect", { x: NUT, y: TOP - 10, width: END - NUT, height: bottom - TOP + 20, fill: "#4a2c1d", rx: 3 }));
@@ -420,9 +450,9 @@ function renderBoard(svg, cfg) {
     svg.appendChild(g);
     const idx = secEls.length;
     secEls.push({ fill, line, label, notes: sec.notes, id: sec.id });
-    hit.addEventListener("mouseenter", () => { secHover = idx; refreshSectionHighlight(); });
-    hit.addEventListener("mouseleave", () => { secHover = -1; refreshSectionHighlight(); });
-    hit.addEventListener("click", () => { secFocus = secFocus === idx ? -1 : idx; secHover = -1; refreshSectionHighlight(); });
+    hit.addEventListener("mouseenter", () => { cancelLeave(); secHover = idx; scheduleHighlight(); });
+    hit.addEventListener("mouseleave", () => { scheduleLeave(() => { if (secHover === idx) secHover = -1; }); });
+    hit.addEventListener("click", () => { cancelLeave(); secFocus = secFocus === idx ? -1 : idx; secHover = -1; scheduleHighlight(); });
   });
 
   const noteEls = {};
@@ -440,8 +470,19 @@ function renderBoard(svg, cfg) {
       });
       noteEls[s2 + "|" + f] = g;
       if (onPick) g.addEventListener("click", () => onPick(s2 + "|" + f));
-      g.addEventListener("mouseenter", () => { noteIv = iv; noteK = s2 + "|" + f; refreshSectionHighlight(); });
-      g.addEventListener("mouseleave", () => { if (noteIv === iv) { noteIv = null; noteK = null; } refreshSectionHighlight(); });
+      g.addEventListener("mouseenter", () => {
+        cancelLeave();
+        noteIv = iv;
+        noteK = s2 + "|" + f;
+        // Keep the currently hovered box locked if this note lives inside it.
+        if (secHover >= 0 && !secEls[secHover]?.notes[noteK]) secHover = -1;
+        scheduleHighlight();
+      });
+      g.addEventListener("mouseleave", () => {
+        scheduleLeave(() => {
+          if (noteK === s2 + "|" + f) { noteIv = null; noteK = null; }
+        });
+      });
       let st = "same";
       let stk = IVSTK[iv];
       if (oth) { const inB = base.indexOf(iv) >= 0, inO = oth.indexOf(iv) >= 0; st = inB && inO ? "same" : inO ? "added" : "removed"; }
@@ -497,8 +538,10 @@ function renderBoard(svg, cfg) {
       return vis;
     };
     if (noteIv != null) {
-      let secIdx = null;
-      for (let j = 0; j < secEls.length; j++) if (secEls[j].notes[noteK]) { secIdx = j; break; }
+      let secIdx = (i >= 0 && secEls[i]?.notes[noteK]) ? i : null;
+      if (secIdx == null) {
+        for (let j = 0; j < secEls.length; j++) if (secEls[j].notes[noteK]) { secIdx = j; break; }
+      }
       for (const k in noteEls) {
         let vis;
         if (secIdx != null && !secEls[secIdx].notes[k]) {
@@ -509,7 +552,7 @@ function renderBoard(svg, cfg) {
           const pr = k.split("|"), s = +pr[0], f = +pr[1], iv = (OPEN[s] + f - root + 12) % 12;
           vis = iv === noteIv ? 1 : 0.3;
         }
-        noteEls[k].setAttribute("opacity", finalize(k, vis));
+        setAttr(noteEls[k], "opacity", finalize(k, vis));
       }
     } else {
       for (const k in noteEls) {
@@ -524,15 +567,15 @@ function renderBoard(svg, cfg) {
         } else {
           vis = vset && vset[k] ? 0.3 : 0.1;
         }
-        noteEls[k].setAttribute("opacity", finalize(k, vis));
+        setAttr(noteEls[k], "opacity", finalize(k, vis));
       }
     }
     secEls.forEach((s, j) => {
       const on = i < 0 ? null : j === i;
-      s.fill.setAttribute("opacity", on === true ? 0.18 : on === false ? 0.03 : 0.05);
-      s.line.setAttribute("opacity", on === true ? 1 : on === false ? 0.18 : 0.4);
-      s.line.setAttribute("stroke-width", on === true ? 3 : 1.2);
-      s.label.setAttribute("opacity", on === false ? 0.3 : 1);
+      setAttr(s.fill, "opacity", on === true ? 0.18 : on === false ? 0.03 : 0.05);
+      setAttr(s.line, "opacity", on === true ? 1 : on === false ? 0.18 : 0.4);
+      setAttr(s.line, "stroke-width", on === true ? 3 : 1.2);
+      setAttr(s.label, "opacity", on === false ? 0.3 : 1);
     });
   }
 

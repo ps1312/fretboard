@@ -43,6 +43,8 @@ button:disabled{opacity:.45;cursor:default}
 .board{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 svg{display:block;width:100%;height:auto}
 .board>svg{min-width:960px}
+.board svg g,.board svg rect,.board svg text{transition:opacity 120ms ease,stroke-width 120ms ease}
+@media (prefers-reduced-motion:reduce){.board svg g,.board svg rect,.board svg text{transition:none}}
 .inspector{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .tab-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px 0;border-bottom:1px solid var(--line);background:rgba(0,0,0,.02)}
 .tab-bar button{border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:transparent;padding:7px 12px;font-size:.84rem;font-weight:500;color:var(--mut)}
