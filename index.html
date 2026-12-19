@@ -6,59 +6,77 @@
 <title>Fretboard</title>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
---bg:#f3efe8;--fg:#2a211a;--mut:#7a6c5f;--card:#fffaf2;--line:#d9cfc0;--acc:#b5532a;}
+--bg:#f3efe8;--fg:#2a211a;--mut:#7a6c5f;--card:#fffaf2;--line:#d9cfc0;--acc:#b5532a;
+--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1713;--fg:#f0e8dc;--mut:#a39485;--card:#261f19;--line:#3d332a;--acc:#e08a55;}}
 :root[data-theme="dark"]{--bg:#1c1713;--fg:#f0e8dc;--mut:#a39485;--card:#261f19;--line:#3d332a;--acc:#e08a55;}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*:before,*:after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:Georgia,"Times New Roman",serif;line-height:1.5}
-main{width:100%;margin:0;padding:20px 12px 32px}
-h1{font-size:1.5rem;margin:0 0 4px;font-weight:600}
-p.sub{margin:0 0 16px;color:var(--mut);font-size:.95rem}
-.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:14px}
-label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mut);gap:3px}
-select,button{font:inherit;font-size:.95rem;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
-button{cursor:pointer}
+main{width:100%;max-width:1460px;margin:0 auto;padding:12px 14px 28px}
+h1{font-size:1.25rem;margin:0;font-weight:600;letter-spacing:-.01em}
+p.sub{margin:0 0 12px;color:var(--mut);font-size:.9rem}
+.topbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.seg button{border:0;background:transparent;padding:5px 10px;font-size:.84rem;border-radius:6px;color:var(--mut);font-weight:500}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed="true"]{background:var(--acc);color:#fff}
+.topbar-util{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
+.topbar-util button{padding:5px 10px;font-size:.82rem;border-radius:999px;background:transparent}
+.topbar-util button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
+.explore-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.explore-primary{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.explore-primary label{flex-direction:row;align-items:center;gap:6px}
+.tools-drawer{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:10px 12px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.tools-drawer[hidden]{display:none}
+label{display:flex;flex-direction:column;font-family:var(--ui);font-size:.76rem;color:var(--mut);gap:3px}
+select,button{font-family:var(--ui);font-size:.86rem;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+button{cursor:pointer;transition:border-color .12s,background-color .12s}
 button:hover{border-color:var(--acc)}
-:where(.ctl,.circle) button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:where(.ctl,.circle,.explore-primary,.tools-drawer,.panel-head) button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.circle{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
-.circle button{min-width:48px;padding:6px 8px}
+.circle{display:flex;flex-wrap:wrap;gap:4px}
+.circle button{min-width:38px;padding:5px 7px;font-size:.84rem;font-weight:500}
 .circle button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
-.board{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
+.board{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
 svg{display:block;width:100%;height:auto}
-.board3d{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;height:min(64vh,560px);touch-action:none}
-#fb3d{display:block;width:100%;height:100%;cursor:grab}
-#fb3d.dragging{cursor:grabbing}
-.hint3d{position:absolute;left:10px;bottom:8px;font-size:.72rem;color:var(--mut);pointer-events:none;letter-spacing:.02em}
-.chords{margin-top:14px}
-.chords h2{font-size:.85rem;font-weight:400;color:var(--mut);margin:0 0 6px}
+.inspector{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tab-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px 0;border-bottom:1px solid var(--line);background:rgba(0,0,0,.02)}
+.tab-bar button{border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:transparent;padding:7px 12px;font-size:.84rem;font-weight:500;color:var(--mut)}
+.tab-bar button:hover{color:var(--fg)}
+.tab-bar button[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.tab-panel{padding:12px 14px}
+.tab-panel[hidden]{display:none}
+.panel-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.panel-head h2{margin:0;font-size:.95rem;font-weight:600;color:var(--fg)}
+.harmony-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.harmony-actions label{flex-direction:row;align-items:center;gap:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:flex;flex-direction:column;align-items:center;line-height:1.15;min-width:56px;padding:5px 9px}
-.chip small{font-size:.7rem;color:var(--mut)}
+.chip{display:flex;flex-direction:column;align-items:center;line-height:1.15;min-width:52px;padding:5px 8px}
+.chip small{font-size:.68rem;color:var(--mut)}
 .chip.new{border-color:#8e5bd6}
 .chip[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
 .chip[aria-pressed="true"] small{color:#fff}
-.info{margin-top:12px;font-size:1rem}
-.info b{color:var(--acc)}
-.harmony-card{margin-top:14px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px}
-.harmony-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
-.harmony-head h2{margin:0;font-size:.95rem;font-weight:600;color:var(--fg)}
-.harmony-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.harmony-actions label{flex-direction:row;align-items:center;gap:6px}
-.harmony-body{margin-top:10px;font-size:.93rem;line-height:1.45}
+.harmony-body{margin-top:10px;font-size:.92rem;line-height:1.45}
 .h-formula{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.h-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.82rem;font-weight:600;border:1px solid rgba(0,0,0,.15)}
+.h-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-family:var(--ui);font-size:.78rem;font-weight:600;border:1px solid rgba(0,0,0,.15)}
 .h-rule{color:var(--fg);margin:4px 0}
 .h-vibe{color:var(--mut);font-style:italic;margin:2px 0}
 .h-caged{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
-.h-caged-label{font-size:.8rem;color:var(--mut);margin-right:2px}
-.h-shift{margin-top:6px;padding:7px 10px;border-left:3px solid var(--acc);background:rgba(181,83,42,.08);border-radius:0 6px 6px 0;font-size:.88rem}
+.h-caged-label{font-family:var(--ui);font-size:.76rem;color:var(--mut);margin-right:2px}
+.h-shift{margin-top:6px;padding:7px 10px;border-left:3px solid var(--acc);background:rgba(181,83,42,.08);border-radius:0 6px 6px 0;font-size:.86rem}
+.info{margin:0;font-size:.94rem}
+.info b{color:var(--acc)}
+.chords-sub{font-family:var(--ui);font-size:.78rem;color:var(--mut);margin:0 0 8px}
+.boxes-row{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.boxes-row h3{font-family:var(--ui);font-size:.76rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 6px}
 .stats-card{max-width:540px;text-align:left;max-height:85vh;overflow-y:auto}
-.stats-meta{font-size:.82rem;color:var(--mut);margin:4px 0 12px}
+.stats-meta{font-family:var(--ui);font-size:.82rem;color:var(--mut);margin:4px 0 12px}
 .stats-sec{margin-top:12px}
-.stats-sec h3{font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 6px}
-.stat-row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-bottom:6px;font-size:.88rem}
+.stats-sec h3{font-family:var(--ui);font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 6px}
+.stat-row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-bottom:6px;font-family:var(--ui);font-size:.86rem}
 .stat-bar-wrap{grid-column:1 / -1;height:5px;background:var(--line);border-radius:999px;overflow:hidden}
 .stat-bar{height:100%;background:var(--acc);border-radius:999px}
 .nav{display:flex;gap:8px}
@@ -70,7 +88,7 @@ svg{display:block;width:100%;height:auto}
 .drill-sub{min-height:1.4em;font-size:.95rem;color:var(--mut)}
 .drill-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:16px}
 .drill-controls label{flex-direction:row;align-items:center;gap:6px}
-.drill-controls input{width:80px;font:inherit;font-size:.95rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.drill-controls input{width:80px;font-family:var(--ui);font-size:.9rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
 .drill-controls button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
 #tab{position:fixed;inset:0;z-index:60;background:#141210}
 #tabRoot{position:absolute;inset:0}
@@ -78,88 +96,101 @@ svg{display:block;width:100%;height:auto}
 </head>
 <body>
 <main>
-<h1>Fretboard</h1>
-<nav class="ctl" aria-label="Mode">
-  <button id="exploreMode" aria-pressed="true">Explore</button>
-  <button id="allNotesMode" aria-pressed="false">All notes</button>
-  <button id="practiceMode" aria-pressed="false">Practice · 5 → 1</button>
-  <button id="tabMode" aria-pressed="false">Notation · Draw</button>
-  <button id="statsBtn" type="button" style="margin-left:auto">Usage</button>
-</nav>
+<header class="topbar">
+  <h1>Fretboard</h1>
+  <nav class="seg" aria-label="Mode">
+    <button id="exploreMode" aria-pressed="true">Explore</button>
+    <button id="allNotesMode" aria-pressed="false">All notes</button>
+    <button id="practiceMode" aria-pressed="false">Practice · 5 → 1</button>
+    <button id="tabMode" aria-pressed="false">Notation</button>
+  </nav>
+  <div class="topbar-util">
+    <button id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
+    <button id="droneBtn" type="button" aria-pressed="false">Drone: off</button>
+    <button id="statsBtn" type="button">Usage</button>
+  </div>
+</header>
 <section id="explore">
-<p class="sub">Standard tuning, frets 0 to 23. Pick a key and a pattern, or step around the circle of fourths.</p>
+<div class="explore-bar">
+  <div class="circle" id="circle" role="group" aria-label="Keys in circle of fourths order"></div>
+  <div class="explore-primary">
+    <label>Scale
+      <select id="pat"></select>
+    </label>
+    <label>Labels
+      <select id="lab"><option value="note">Notes</option><option value="int">Intervals</option><option value="both">Note / Int</option><option value="none">Dots</option></select>
+    </label>
+    <button id="toolsBtn" type="button" aria-expanded="false" aria-controls="toolsDrawer">Tools ▾</button>
+    <button id="clr" type="button" style="display:none">Clear highlights</button>
+  </div>
+</div>
 
-<div class="circle" id="circle" role="group" aria-label="Keys in circle of fourths order"></div>
-
-<div class="ctl">
-  <label>Pattern
-    <select id="pat"></select>
-  </label>
+<div class="tools-drawer" id="toolsDrawer" hidden>
   <label>Compare with
     <select id="cmp"><option value="-1">None</option></select>
   </label>
-  <label>Labels
-    <select id="lab"><option value="note">Note names</option><option value="int">Intervals (3m, 3M, 5)</option><option value="both">Note / Interval</option><option value="none">Dots only</option></select>
-  </label>
-  <label>&nbsp;
-    <button id="tri" type="button" aria-pressed="false">Triads: off</button>
-  </label>
-  <label>&nbsp;
-    <button id="pick" type="button" aria-pressed="false">Highlight notes: off</button>
-  </label>
-  <label>&nbsp;
-    <button id="bx" type="button" aria-pressed="false">Custom boxes: off</button>
-  </label>
-  <label>&nbsp;
-    <button id="drill" type="button">Note drill</button>
-  </label>
-  <label>&nbsp;
-    <button id="view3d" type="button" aria-pressed="false">3D view: off</button>
-  </label>
-  <label>&nbsp;
-    <button id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
-  </label>
-  <label>&nbsp;
-    <button id="droneBtn" type="button" aria-pressed="false">Drone: off</button>
-  </label>
-  <label>&nbsp;
-    <button id="save" type="button">Save</button>
-  </label>
-  <label>&nbsp;
-    <button id="clr" type="button" style="display:none">Clear highlights</button>
-  </label>
+  <button id="pick" type="button" aria-pressed="false">Highlight notes: off</button>
+  <button id="bx" type="button" aria-pressed="false">Custom boxes: off</button>
+  <button id="drill" type="button">Note drill</button>
 </div>
 
 <div id="board1" class="board"><svg id="fb" viewBox="0 0 1400 220" role="img" aria-label="Guitar fretboard"></svg></div>
-<div id="board3d" class="board3d" style="display:none"><canvas id="fb3d"></canvas><div class="hint3d">Drag to orbit &middot; scroll to zoom &middot; tap notes to highlight</div></div>
-<div class="chords" id="brow" style="display:none"><h2>Custom boxes - tap one to remove it</h2><div class="chips" id="bchips"></div></div>
-<div class="chords"><h2 id="chh">Chords</h2><div class="chips" id="chips"></div></div>
-<div class="harmony-card" id="harmonyCard">
-  <div class="harmony-head">
-    <h2 id="harmonyTitle">Harmony Lab · Chord Morph</h2>
-    <div class="harmony-actions">
-      <label>Compare from
-        <select id="morphFrom">
-          <option value="-1">None</option>
-          <option value="0" selected>Major (1·3M·5)</option>
-          <option value="1">Minor (1·3m·5)</option>
-          <option value="3">7 (1·3M·5·7m)</option>
-          <option value="4">maj7 (1·3M·5·7M)</option>
-          <option value="5">m7 (1·3m·5·7m)</option>
-        </select>
-      </label>
-      <button id="strumBtn" type="button">Strum</button>
-      <button id="arpBtn" type="button">Arpeggiate</button>
+
+<div class="inspector">
+  <div class="tab-bar" role="tablist" aria-label="Fretboard details">
+    <button id="tabHarmony" role="tab" aria-selected="true" aria-controls="panelHarmony" type="button">Harmony &amp; CAGED</button>
+    <button id="tabChords" role="tab" aria-selected="false" aria-controls="panelChords" type="button">Scale Chords</button>
+    <button id="tabInfo" role="tab" aria-selected="false" aria-controls="panelInfo" type="button">Scale Info &amp; Boxes</button>
+  </div>
+
+  <div class="tab-panel" id="panelHarmony" role="tabpanel" aria-labelledby="tabHarmony">
+    <div class="panel-head">
+      <h2 id="harmonyTitle">Harmony Lab · Chord Morph</h2>
+      <div class="harmony-actions">
+        <label>Compare from
+          <select id="morphFrom">
+            <option value="-1">None</option>
+            <option value="0" selected>Major (1·3M·5)</option>
+            <option value="1">Minor (1·3m·5)</option>
+            <option value="3">7 (1·3M·5·7m)</option>
+            <option value="4">maj7 (1·3M·5·7M)</option>
+            <option value="5">m7 (1·3m·5·7m)</option>
+          </select>
+        </label>
+        <button id="strumBtn" type="button">Strum</button>
+        <button id="arpBtn" type="button">Arpeggiate</button>
+      </div>
     </div>
+    <div class="chips" id="harmonyChips"></div>
+    <div class="h-caged" id="cagedRow" hidden>
+      <span class="h-caged-label">CAGED region:</span>
+      <div class="chips" id="cagedChips"></div>
+    </div>
+    <div class="harmony-body" id="harmonyBody"></div>
   </div>
-  <div class="chips" id="harmonyChips"></div>
-  <div class="h-caged" id="cagedRow" hidden>
-    <span class="h-caged-label">CAGED region:</span>
-    <div class="chips" id="cagedChips"></div>
+
+  <div class="tab-panel" id="panelChords" role="tabpanel" aria-labelledby="tabChords" hidden>
+    <div class="panel-head">
+      <h2>Diatonic Chords</h2>
+      <div class="harmony-actions">
+        <button id="tri" type="button" aria-pressed="false">Triads: off</button>
+        <button id="scaleStrumBtn" type="button">Strum</button>
+        <button id="scaleArpBtn" type="button">Arpeggiate</button>
+      </div>
+    </div>
+    <p class="chords-sub" id="chh">Chords</p>
+    <div class="chips" id="chips"></div>
+    <div class="harmony-body" id="scaleChordBody"></div>
   </div>
-  <div class="harmony-body" id="harmonyBody"></div>
+
+  <div class="tab-panel" id="panelInfo" role="tabpanel" aria-labelledby="tabInfo" hidden>
+    <div class="boxes-row" id="brow" style="display:none">
+      <h3>Custom boxes (tap to remove)</h3>
+      <div class="chips" id="bchips"></div>
+    </div>
+    <p class="info" id="info"></p>
+  </div>
 </div>
-<p class="info" id="info"></p>
 </section>
 <section id="allNotesView" hidden>
 <p class="sub">Every note on the fretboard shown dimmed. Pick a key, then tap notes to highlight them.</p>

@@ -10,7 +10,7 @@ import { initPractice } from "./practice.js";
 const STR_NAMES = ["e", "B", "G", "D", "A", "E"];
 const state = {
   key: "C", pat: 0, chords: [], triads: false, pick: false, picked: [],
-  bx: false, boxes: [], draft: null, view3d: false, allKey: "C", allPicked: [],
+  bx: false, boxes: [], draft: null, allKey: "C", allPicked: [],
   sound: true, drone: false, harmonyTi: null, morphFrom: 0, cagedIdx: null,
 };
 let lastChipSig = null;
@@ -24,12 +24,21 @@ const triBtn = document.getElementById("tri");
 const pickBtn = document.getElementById("pick");
 const clrBtn = document.getElementById("clr");
 const bxBtn = document.getElementById("bx");
-const saveBtn = document.getElementById("save");
+const toolsBtn = document.getElementById("toolsBtn");
+const toolsDrawer = document.getElementById("toolsDrawer");
 const soundBtn = document.getElementById("soundBtn");
 const droneBtn = document.getElementById("droneBtn");
 const morphFromEl = document.getElementById("morphFrom");
 const strumBtn = document.getElementById("strumBtn");
 const arpBtn = document.getElementById("arpBtn");
+const scaleStrumBtn = document.getElementById("scaleStrumBtn");
+const scaleArpBtn = document.getElementById("scaleArpBtn");
+const scaleChordBody = document.getElementById("scaleChordBody");
+const inspectorTabs = [
+  { id: "harmony", btn: document.getElementById("tabHarmony"), panel: document.getElementById("panelHarmony") },
+  { id: "chords", btn: document.getElementById("tabChords"), panel: document.getElementById("panelChords") },
+  { id: "info", btn: document.getElementById("tabInfo"), panel: document.getElementById("panelInfo") },
+];
 let activeVoicingFrets = null;
 
 const drillBtn = document.getElementById("drill");
@@ -40,9 +49,6 @@ const drillMsEl = document.getElementById("drillMs");
 const drillPlayBtn = document.getElementById("drillPlay");
 
 const drill = { open: false, order: [], pos: 0, ms: 3000, playing: true, timer: null };
-
-const view3dBtn = document.getElementById("view3d");
-let viz3d = null;
 
 let restored = null;
 try { restored = JSON.parse(localStorage.getItem("fretboard.save")); } catch {}
@@ -157,36 +163,49 @@ bxBtn.onclick = () => {
   draw();
 };
 
-saveBtn.onclick = () => {
-  localStorage.setItem("fretboard.save", JSON.stringify({
-    key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
-    triads: state.triads, chords: state.chords, picked: state.picked, boxes: state.boxes,
-    drillMs: drill.ms,
-  }));
-  saveBtn.textContent = "Saved!";
-  setTimeout(() => { saveBtn.textContent = "Save"; }, 1200);
+function autoSave() {
+  try {
+    localStorage.setItem("fretboard.save", JSON.stringify({
+      key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
+      triads: state.triads, chords: state.chords, picked: state.picked, boxes: state.boxes,
+      drillMs: drill.ms,
+    }));
+  } catch {}
+}
+
+toolsBtn.onclick = () => {
+  const open = toolsDrawer.hidden;
+  toolsDrawer.hidden = !open;
+  toolsBtn.setAttribute("aria-expanded", open ? "true" : "false");
 };
 
-view3dBtn.onclick = async () => {
-  state.view3d = !state.view3d;
-  track("3D view");
-  const on = state.view3d;
-  view3dBtn.setAttribute("aria-pressed", on ? "true" : "false");
-  view3dBtn.textContent = "3D view: " + (on ? "on" : "off");
-  document.getElementById("board1").style.display = on ? "none" : "";
-  document.getElementById("board3d").style.display = on ? "" : "none";
-  if (on) {
-    if (!viz3d) {
-      view3dBtn.disabled = true;
-      const mod = await import("./viz3d.js");
-      viz3d = mod.createFretboard3D(document.getElementById("fb3d"));
-      view3dBtn.disabled = false;
-    }
-    viz3d.setActive(state.view3d && !document.getElementById("explore").hidden);
-  } else if (viz3d) {
-    viz3d.setActive(false);
+function setInspectorTab(id) {
+  inspectorTabs.forEach((t) => {
+    const on = t.id === id;
+    t.btn.setAttribute("aria-selected", on ? "true" : "false");
+    t.panel.hidden = !on;
+  });
+}
+
+inspectorTabs.forEach((t) => {
+  t.btn.onclick = () => {
+    setInspectorTab(t.id);
+    track("Tab: " + t.id);
+  };
+});
+
+scaleStrumBtn.onclick = () => {
+  if (activeVoicingFrets && state.sound) {
+    track("Scale chord: Strum", { key: state.key });
+    strumVoicing(activeVoicingFrets, false);
   }
-  draw();
+};
+
+scaleArpBtn.onclick = () => {
+  if (activeVoicingFrets && state.sound) {
+    track("Scale chord: Arpeggiate", { key: state.key });
+    strumVoicing(activeVoicingFrets, true);
+  }
 };
 
 let tabModule = null;
@@ -196,7 +215,6 @@ const practiceCtl = initPractice(
   () => state.key,
   (open) => {
     if (open && state.drone) { state.drone = false; syncDrone(); }
-    viz3d?.setActive(state.view3d && !open);
     // Leaving tab mode tears down the lazily-loaded tldraw/React tree. Defer
     // so we never unmount a React root from inside its own render/event.
     setTimeout(() => tabModule?.unmountTab(), 0);
@@ -210,7 +228,6 @@ document.getElementById("tabMode").onclick = async () => {
   tabOpening = true;
   track("Mode: Notation · Draw");
   try {
-    viz3d?.setActive(false);
     practiceCtl.showTab();
     if (!tabModule) tabModule = await import("./tab/mount.jsx");
     if (document.getElementById("tab").hidden) return;
@@ -706,15 +723,27 @@ function draw() {
       return `<span class="h-pill" style="background:${IVCOL[iv]};color:${IVTXT[iv]}">${note} (${INT[iv]})</span>`;
     }).join("");
     const regionTag = selRegion ? ` · <b>${selRegion.shape} shape</b> (frets ${selRegion.lo}–${selRegion.hi})` : "";
-    harmonyBody.innerHTML =
+    const detailHtml =
       `<div class="h-formula"><b>${chosenScale.name}</b> (${info.label}${regionTag}): ${pills}</div>` +
       `<div class="h-rule">${info.rule}</div>` +
       `<div class="h-vibe">${info.vibe}</div>`;
+    scaleChordBody.innerHTML = detailHtml;
+    harmonyBody.innerHTML = `<span style="color:var(--mut)">Showing scale chord <b>${chosenScale.name}</b>. Pick a ${state.key} chord above to compare shapes or morph.</span>`;
   } else {
     harmonyBody.innerHTML = `<span style="color:var(--mut)">Tap a chord above (try <b>${state.key} → ${state.key}m → ${state.key}7 → ${state.key}maj7</b>) to see its formula, hear it, and see which finger shifts.</span>`;
+    scaleChordBody.innerHTML = `<span style="color:var(--mut)">Tap any diatonic chord above to highlight its voicings inside the scale boxes.</span>`;
+  }
+  if (harmonyActive) {
+    scaleChordBody.innerHTML = `<span style="color:var(--mut)">Tap any diatonic chord above to highlight its voicings inside the scale boxes.</span>`;
   }
   strumBtn.disabled = !activeVoicingFrets;
   arpBtn.disabled = !activeVoicingFrets;
+  scaleStrumBtn.disabled = !chosenScale || !activeVoicingFrets;
+  scaleArpBtn.disabled = !chosenScale || !activeVoicingFrets;
+
+  const activeTools = (oth ? 1 : 0) + (state.pick ? 1 : 0) + (state.bx ? 1 : 0);
+  toolsBtn.textContent = activeTools ? `Tools (${activeTools}) ▾` : "Tools ▾";
+  toolsBtn.setAttribute("aria-pressed", activeTools > 0 ? "true" : "false");
 
   {
     const secDefs = scaleSecDefs().concat(state.boxes.map(boxSecDef));
@@ -742,7 +771,6 @@ function draw() {
       },
     };
     renderBoard(document.getElementById("fb"), boardCfg);
-    if (state.view3d && viz3d) viz3d.render(boardCfg);
   }
 
   const brow = document.getElementById("brow"), bchips = document.getElementById("bchips");
@@ -769,6 +797,7 @@ function draw() {
   document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;
 
   if (drill.open) renderDrill();
+  autoSave();
 }
 
 const allCircle = document.getElementById("allCircle");
