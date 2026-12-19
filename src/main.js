@@ -450,9 +450,14 @@ function renderBoard(svg, cfg) {
     svg.appendChild(g);
     const idx = secEls.length;
     secEls.push({ fill, line, label, notes: sec.notes, id: sec.id });
-    hit.addEventListener("mouseenter", () => { cancelLeave(); secHover = idx; scheduleHighlight(); });
+    hit.addEventListener("mouseenter", () => {
+      cancelLeave();
+      if (secHover !== idx) { noteIv = null; noteK = null; }
+      secHover = idx;
+      scheduleHighlight();
+    });
     hit.addEventListener("mouseleave", () => { scheduleLeave(() => { if (secHover === idx) secHover = -1; }); });
-    hit.addEventListener("click", () => { cancelLeave(); secFocus = secFocus === idx ? -1 : idx; secHover = -1; scheduleHighlight(); });
+    hit.addEventListener("click", () => { cancelLeave(); noteIv = null; noteK = null; secFocus = secFocus === idx ? -1 : idx; secHover = -1; scheduleHighlight(); });
   });
 
   const noteEls = {};
