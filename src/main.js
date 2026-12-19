@@ -180,11 +180,22 @@ toolsBtn.onclick = () => {
 };
 
 function setInspectorTab(id) {
+  let changed = false;
+  if (id === "harmony" && state.chords.length) {
+    state.chords = [];
+    state.cagedIdx = null;
+    changed = true;
+  } else if (id === "chords" && state.harmonyTi !== null) {
+    state.harmonyTi = null;
+    state.cagedIdx = null;
+    changed = true;
+  }
   inspectorTabs.forEach((t) => {
     const on = t.id === id;
     t.btn.setAttribute("aria-selected", on ? "true" : "false");
     t.panel.hidden = !on;
   });
+  if (changed) draw();
 }
 
 inspectorTabs.forEach((t) => {
@@ -241,7 +252,7 @@ document.getElementById("tabMode").onclick = async () => {
 // names can be memorized.
 function drillNotes() {
   const root = PC[state.key];
-  const names = noteNames(state.key);
+  const names = noteNames(state.key, PATS[state.pat][3] === "minor");
   return PATS[state.pat][1].map((iv) => ({ iv, name: names[(root + iv) % 12], color: IVCOL[iv] }));
 }
 
@@ -505,7 +516,7 @@ function draw() {
   const ci = +cmp.value;
   const oth = ci >= 0 ? PATS[ci][1] : null;
   const pc = oth ? base.concat(oth.filter((i) => base.indexOf(i) < 0)) : base;
-  const names = noteNames(state.key);
+  const names = noteNames(state.key, PATS[state.pat][3] === "minor");
   const labels = lab.value;
 
   Array.prototype.forEach.call(circle.children, (b) => {
@@ -785,7 +796,7 @@ function draw() {
     bchips.appendChild(btn);
   });
 
-  const nn = pc.map((i) => names[(root + i) % 12]).join("  ");
+  const baseNn = base.map((i) => names[(root + i) % 12]).join("  ");
   const nxt = CIRCLE[(CIRCLE.indexOf(state.key) + 1) % 12];
   const pickTxt = (state.pick ? " Highlight mode: tap notes on the board to add or remove them." : "") + (state.bx ? " Box mode: tap a note to start a box, tap another to finish (tap the same note to cancel)." : "");
   const uniq = [];
@@ -794,7 +805,17 @@ function draw() {
     if (uniq.indexOf(name) < 0) uniq.push(name);
   });
   const hlTxt = uniq.length ? "<br>Highlighted: <b>" + uniq.join(", ") + "</b>." : "";
-  document.getElementById("info").innerHTML = "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + nn + ".<br>Intervals: " + pc.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." + (oth ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " + (oth.filter((i) => base.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + "; <span style=\"color:#d97a7a\"><b>removed</b></span> " + (base.filter((i) => oth.indexOf(i) < 0).map((i) => INTFULL[i]).join(", ") || "nothing") + ". Purple border = only in the compared pattern, dashed outline = only in the first." : "") + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;
+  const cmpHtml = oth
+    ? "<br>Compared with <b>" + PATS[ci][0].toLowerCase() + "</b>: <span style=\"color:#8e5bd6\"><b>added</b></span> " +
+      (oth.filter((i) => base.indexOf(i) < 0).map((i) => names[(root + i) % 12] + " (" + INTFULL[i] + ")").join(", ") || "nothing") +
+      "; <span style=\"color:#d97a7a\"><b>removed</b></span> " +
+      (base.filter((i) => oth.indexOf(i) < 0).map((i) => names[(root + i) % 12] + " (" + INTFULL[i] + ")").join(", ") || "nothing") +
+      ". Purple border = only in the compared pattern, dashed outline = only in the first."
+    : "";
+  document.getElementById("info").innerHTML =
+    "<b>" + state.key + " " + PATS[state.pat][0].toLowerCase() + "</b>: " + baseNn +
+    ".<br>Intervals: " + base.map((i) => "<span style=\"color:" + IVCOL[i] + "\"><b>" + INTFULL[i] + "</b></span>").join(", ") + "." +
+    cmpHtml + hlTxt + "<br>Next key in the circle: <b>" + nxt + "</b>." + pickTxt;
 
   if (drill.open) renderDrill();
   autoSave();
