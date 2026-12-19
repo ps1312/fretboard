@@ -2,7 +2,7 @@
 import { CIRCLE, PC, SHARP, FLAT, INT, INTFULL, IVCOL, IVSTK, IVTXT, noteNames } from "./models/notes.js";
 import { PATS, pentShapes, scaleShapes } from "./models/scales.js";
 import { CT, CHORD_INFO, voicings, pickVoicings, describeChordMorph, morphVoicingPair, cagedRegions, voicingForRegion } from "./models/chords.js";
-import { OPEN, NF, NUT, END, TOP, GAP, fx } from "./models/fretboard.js";
+import { OPEN, NF, NUT, END, TOP, GAP, fx, TUNINGS, getTuning, setTuning } from "./models/fretboard.js";
 import { playFret, strumVoicing, startDrone, stopDrone } from "./audio.js";
 import { track, getStats, resetStats } from "./analytics.js";
 import { initPractice } from "./practice.js";
@@ -17,6 +17,7 @@ let lastChipSig = null;
 let lastHarmonyKey = null;
 
 const circle = document.getElementById("circle");
+const tuningEl = document.getElementById("tuning");
 const pat = document.getElementById("pat");
 const cmp = document.getElementById("cmp");
 const lab = document.getElementById("lab");
@@ -53,6 +54,7 @@ const drill = { open: false, order: [], pos: 0, ms: 3000, playing: true, timer: 
 let restored = null;
 try { restored = JSON.parse(localStorage.getItem("fretboard.save")); } catch {}
 if (restored) {
+  if (typeof restored.tuning === "string") setTuning(restored.tuning);
   if (CIRCLE.indexOf(restored.key) >= 0) state.key = restored.key;
   if (PATS[restored.pat]) state.pat = restored.pat;
   if (restored.triads) state.triads = true;
@@ -115,6 +117,21 @@ CIRCLE.forEach((k) => {
   circle.appendChild(b);
 });
 
+TUNINGS.forEach((t) => {
+  const o = document.createElement("option");
+  o.value = t.id;
+  o.textContent = t.name;
+  tuningEl.appendChild(o);
+});
+tuningEl.value = getTuning().id;
+tuningEl.onchange = () => {
+  const t = setTuning(tuningEl.value);
+  state.cagedIdx = null;
+  track("Tuning", { item: t.name });
+  drawAllNotes();
+  draw();
+};
+
 PATS.forEach((p, i) => {
   const o = document.createElement("option");
   o.value = i;
@@ -166,7 +183,7 @@ bxBtn.onclick = () => {
 function autoSave() {
   try {
     localStorage.setItem("fretboard.save", JSON.stringify({
-      key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
+      tuning: getTuning().id, key: state.key, pat: state.pat, cmp: +cmp.value, lab: lab.value,
       triads: state.triads, chords: state.chords, picked: state.picked, boxes: state.boxes,
       drillMs: drill.ms,
     }));
@@ -375,13 +392,25 @@ function renderBoard(svg, cfg) {
   [-1, 1].forEach((s) => svg.appendChild(el("circle", { cx: (fx(11) + fx(12)) / 2, cy: (TOP + bottom) / 2 + s * GAP, r: 6, fill: "#e8dcc4", opacity: 0.35 })));
   for (let n = 1; n <= NF; n++) svg.appendChild(el("line", { x1: fx(n), x2: fx(n), y1: TOP - 10, y2: bottom + 10, stroke: "#b9b2a6", "stroke-width": 2 }));
   for (let s = 0; s < 6; s++) svg.appendChild(el("line", { x1: NUT - 6, x2: END, y1: TOP + s * GAP, y2: TOP + s * GAP, stroke: "#d8d2c6", "stroke-width": 1 + s * 0.45 }));
+  const openLabels = getTuning().labels;
+  for (let s = 0; s < 6; s++) {
+    const lbl = el("text", {
+      x: 20, y: TOP + s * GAP + 5, "text-anchor": "middle",
+      "font-size": 15, "font-weight": 700, fill: "var(--fg)", cursor: "pointer",
+    }, openLabels[s]);
+    lbl.appendChild(el("title", {}, "Open string " + openLabels[s] + " — tap to hear"));
+    lbl.addEventListener("click", () => {
+      if (state.sound) playFret(s, 0);
+    });
+    svg.appendChild(lbl);
+  }
   [3, 5, 7, 9, 12, 15, 17, 19, 21, 23].forEach((n) => svg.appendChild(el("text", { x: (fx(n - 1) + fx(n)) / 2, y: bottom + 22, "text-anchor": "middle", "font-size": 14, fill: "var(--mut)" }, n)));
 
   const secEls = [];
   secDefs.forEach((sec, n) => {
     let top = 99, bot = -1;
     for (const k in sec.notes) { const si = +k.split("|")[0]; if (si < top) top = si; if (si > bot) bot = si; }
-    const x1 = sec.hasOpen ? NUT - 58 : fx(sec.minF - 1) + 3, x2 = fx(sec.maxF) - 3, y1 = TOP + top * GAP - 14, hh = (bot - top) * GAP + 28;
+    const x1 = sec.hasOpen ? NUT - 54 : fx(sec.minF - 1) + 3, x2 = fx(sec.maxF) - 3, y1 = TOP + top * GAP - 14, hh = (bot - top) * GAP + 28;
     const g = el("g", {});
     const fill = el("rect", { x: x1, y: y1, width: x2 - x1, height: hh, rx: 9, fill: n % 2 ? "#ffd27a" : "#ffffff", opacity: 0.05, "pointer-events": "none" });
     const line = el("rect", { x: x1, y: y1, width: x2 - x1, height: hh, rx: 9, fill: "none", stroke: n % 2 ? "#ffd27a" : "#fff", "stroke-width": 1.2, "stroke-dasharray": "6 4", opacity: 0.4, "pointer-events": "none" });
@@ -701,7 +730,7 @@ function draw() {
       diff.removed.forEach((iv) => parts.push(`<b>−${INT[iv]}</b>`));
       const moveList = morphResult?.moves?.length
         ? "<br>On the neck: " + morphResult.moves.map((m) =>
-            `<b>${STR_NAMES[m.s]} string</b> fret ${m.from} → ${m.to} (${m.delta > 0 ? "+" : ""}${m.delta})`
+            `<b>${getTuning().labels[m.s]} string</b> fret ${m.from} → ${m.to} (${m.delta > 0 ? "+" : ""}${m.delta})`
           ).join(", ") + "."
         : "";
       shiftHtml = `<div class="h-shift"><b>${state.key}${fromSuf} → ${state.key}${suffix}</b>: ${parts.join(" · ") || "same tones"}${moveList}</div>`;
