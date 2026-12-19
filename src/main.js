@@ -384,7 +384,7 @@ function renderBoard(svg, cfg) {
   const { root, names, labels, pc, base, oth, vset, secDefs, picked, dim, draft, free, onPick } = cfg;
   svg.innerHTML = "";
   let secHover = -1, secFocus = -1, noteIv = null, noteK = null;
-  let rafId = 0, leaveTimer = null;
+  let rafId = 0, leaveTimer = null, noteLeaveTimer = null;
   const setAttr = (node, name, val) => {
     const s = String(val);
     if (node.getAttribute(name) !== s) node.setAttribute(name, s);
@@ -399,6 +399,9 @@ function renderBoard(svg, cfg) {
   const cancelLeave = () => {
     if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
   };
+  const cancelNoteLeave = () => {
+    if (noteLeaveTimer) { clearTimeout(noteLeaveTimer); noteLeaveTimer = null; }
+  };
   const scheduleLeave = (fn) => {
     cancelLeave();
     leaveTimer = setTimeout(() => {
@@ -407,8 +410,17 @@ function renderBoard(svg, cfg) {
       scheduleHighlight();
     }, 60);
   };
+  const scheduleNoteLeave = (fn) => {
+    cancelNoteLeave();
+    noteLeaveTimer = setTimeout(() => {
+      noteLeaveTimer = null;
+      fn();
+      scheduleHighlight();
+    }, 40);
+  };
   svg.onmouseleave = () => {
     cancelLeave();
+    cancelNoteLeave();
     secHover = -1;
     noteIv = null;
     noteK = null;
@@ -477,6 +489,7 @@ function renderBoard(svg, cfg) {
       if (onPick) g.addEventListener("click", () => onPick(s2 + "|" + f));
       g.addEventListener("mouseenter", () => {
         cancelLeave();
+        cancelNoteLeave();
         noteIv = iv;
         noteK = s2 + "|" + f;
         // Keep the currently hovered box locked if this note lives inside it.
@@ -484,7 +497,7 @@ function renderBoard(svg, cfg) {
         scheduleHighlight();
       });
       g.addEventListener("mouseleave", () => {
-        scheduleLeave(() => {
+        scheduleNoteLeave(() => {
           if (noteK === s2 + "|" + f) { noteIv = null; noteK = null; }
         });
       });
