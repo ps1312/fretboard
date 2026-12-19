@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   Tldraw,
   Box,
@@ -93,6 +93,38 @@ function PageBar() {
     editor.deletePage(currentId);
   };
 
+  const fileRef = useRef(null);
+
+  const exportJson = () => {
+    try {
+      const snap = getSnapshot(editor.store);
+      const blob = new Blob([JSON.stringify(snap)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fretboard-notation.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.alert("Could not export notations.");
+    }
+  };
+
+  const importJson = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const snap = JSON.parse(text);
+      loadSnapshot(editor.store, snap);
+      localStorage.setItem(SAVE_KEY, JSON.stringify(getSnapshot(editor.store)));
+      ensureStaff(editor);
+    } catch {
+      window.alert("Could not import that file. Please choose a valid fretboard-notation.json export.");
+    }
+  };
+
   return (
     <div className="page-bar" role="group" aria-label="Pages">
       <button type="button" onClick={() => go(idx - 1)} disabled={total < 2} aria-label="Previous page">
@@ -109,6 +141,20 @@ function PageBar() {
       <button type="button" className="page-del" onClick={remove} disabled={total < 2}>
         Delete
       </button>
+      <span className="page-sep" aria-hidden="true" />
+      <button type="button" onClick={exportJson} title="Download notations as JSON">
+        Export
+      </button>
+      <button type="button" onClick={() => fileRef.current?.click()} title="Load notations from JSON">
+        Import
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: "none" }}
+        onChange={importJson}
+      />
     </div>
   );
 }
