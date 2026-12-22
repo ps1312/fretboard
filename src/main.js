@@ -15,6 +15,8 @@ const state = {
 };
 let lastChipSig = null;
 let lastHarmonyKey = null;
+let activeMode = "explore";
+let practiceKey = state.key;
 
 const circle = document.getElementById("circle");
 const tuningEl = document.getElementById("tuning");
@@ -72,7 +74,8 @@ function droneMidiForKey(k) {
 function syncDrone() {
   droneBtn.setAttribute("aria-pressed", state.drone ? "true" : "false");
   droneBtn.textContent = "Drone: " + (state.drone ? "on" : "off");
-  if (state.drone) startDrone(droneMidiForKey(state.key));
+  const key = activeMode === "practice" ? practiceKey : state.key;
+  if (state.drone) startDrone(droneMidiForKey(key));
   else stopDrone();
 }
 
@@ -241,11 +244,21 @@ let tabOpening = false;
 
 const practiceCtl = initPractice(
   () => state.key,
-  (open) => {
-    if (open && state.drone) { state.drone = false; syncDrone(); }
+  (mode) => {
+    activeMode = mode;
+    if (mode === "none") {
+      if (state.drone) { state.drone = false; syncDrone(); }
+    } else if (mode === "explore" && state.drone) {
+      syncDrone();
+    }
     // Leaving tab mode tears down the lazily-loaded tldraw/React tree. Defer
     // so we never unmount a React root from inside its own render/event.
     setTimeout(() => tabModule?.unmountTab(), 0);
+  },
+  (k) => {
+    if (k === practiceKey) return;
+    practiceKey = k;
+    if (activeMode === "practice" && state.drone) syncDrone();
   }
 );
 

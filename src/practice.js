@@ -10,7 +10,7 @@ const choose = list => list[Math.floor(Math.random() * list.length)];
 const position = cell => `${strings[cell.s]}, fret ${cell.f}`;
 const distance = (a, b) => Math.hypot(a.s - b.s, a.f - b.f);
 
-export function initPractice(getKey, onMode) {
+export function initPractice(getKey, onMode, onKey) {
   const exercise = $("exercise"), key = $("practiceKey"), scope = $("scope");
   const labels = $("practiceLabels"), pace = $("pace"), order = $("order");
   const low = $("lowFret"), high = $("highFret"), group = $("triadStrings");
@@ -44,12 +44,13 @@ export function initPractice(getKey, onMode) {
     instructionsModal.hidden = true;
     $("practiceMode").setAttribute("aria-pressed", open);
     $("exploreMode").setAttribute("aria-pressed", !open);
-    onMode(open);
     clearInterval(timer);
     if (open) {
       key.value = getKey();
-      start();
+      onKey?.(key.value);
     }
+    onMode(open ? "practice" : "explore");
+    if (open) start();
   }
 
   // Switch to the freehand tab view. Stops any running practice timer and
@@ -76,7 +77,7 @@ export function initPractice(getKey, onMode) {
     $("practiceMode").setAttribute("aria-pressed", "false");
     $("exploreMode").setAttribute("aria-pressed", "false");
     $("tabMode").setAttribute("aria-pressed", "false");
-    onMode(true);
+    onMode("none");
   }
 
   $("practiceMode").onclick = () => { track("Mode: Practice 5 -> 1"); setMode(true); };
@@ -85,6 +86,7 @@ export function initPractice(getKey, onMode) {
   function start(previous, playing = false) {
     clearInterval(timer);
     const mode = exercise.value, k = key.value;
+    onKey?.(k);
     const region = mode === "region" ? { first: +group.value, lo: +low.value, hi: +high.value } : null;
     const chords = mode === "chords" || !!region, map = mode === "map";
     const { lo, hi, cells } = practiceArea(k, chords ? "neck" : scope.value, region);
